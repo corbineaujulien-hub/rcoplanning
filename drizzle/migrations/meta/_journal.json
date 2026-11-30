@@ -43,6 +43,13 @@
       "when": 1793978869796,
       "tag": "0005_add_project_design_manager",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796042820951,
+      "tag": "0006_restrict_backup_writes",
+      "breakpoints": true
     }
   ]
 }
