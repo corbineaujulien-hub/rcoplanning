@@ -163,8 +163,8 @@ describe('Statuts ADV : application et déclencheurs de la base', () => {
 });
 
 describe('Couleurs', () => {
-  it('GUI et LPM ont une couleur propre, différente de toutes les autres usines', () => {
-    ['GUI', 'LPM'].forEach(code => {
+  it('GUI, LPM et NER ont une couleur propre, différente de toutes les autres usines', () => {
+    ['GUI', 'LPM', 'NER'].forEach(code => {
       const color = getFactoryColor(code);
       expect(color).not.toBe(UNKNOWN_FACTORY_COLOR);
       const others = Object.entries(FACTORY_COLORS).filter(([k]) => k !== code).map(([, c]) => c);
@@ -172,7 +172,7 @@ describe('Couleurs', () => {
     });
   });
   it('toutes les usines présentes en base ont une couleur', () => {
-    ['COU', 'CSB', 'DSR', 'GUI', 'LPM', 'THO', 'TOU', 'VER', 'VOR']
+    ['COU', 'CSB', 'DSR', 'GUI', 'LPM', 'NER', 'THO', 'TOU', 'VER', 'VOR']
       .forEach(code => expect(getFactoryColor(code)).not.toBe(UNKNOWN_FACTORY_COLOR));
   });
   it('charte : mêmes couleurs à l\'écran, en Excel et en PDF', () => {

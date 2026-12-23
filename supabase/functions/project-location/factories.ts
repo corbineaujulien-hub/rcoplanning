@@ -8,6 +8,7 @@ export const FACTORIES: Factory[] = [
   { code: 'DSR', name: 'RECTOR Dangé-Saint-Romain', address: '94 Rte de Piolant, 86220 Dangé-Saint-Romain', latitude: 46.915457, longitude: 0.592865 },
   { code: 'GUI', name: 'GUIMARD', address: 'Le Puits Garnier, 49123 Champtocé-sur-Loire', latitude: 47.411439, longitude: -0.880443 },
   { code: 'LPM', name: 'LPM', address: 'C.so Inghilterra 13/A, 12084 Mondovì, Italie', latitude: 44.4148742, longitude: 7.8174438 },
+  { code: 'NER', name: 'RECTOR Nerva', address: 'Kortrijksesteenweg 244, 8530 Harelbeke, Belgique', latitude: 50.8459809, longitude: 3.2956552 },
   { code: 'THO', name: 'TECHNI PREFA Thouars', address: "Rue du Champ de l'Ormeau, 79100 Thouars", latitude: 46.9990988, longitude: -0.2575994 },
   { code: 'TOU', name: 'RECTOR Tournefeuille', address: '9 boulevard Marcel Paul, 31170 Tournefeuille', latitude: 43.594429, longitude: 1.30867 },
   { code: 'VER', name: 'RECTOR Verberie', address: '670 Rue Bief, 60126 Longueil-Sainte-Marie', latitude: 49.320686, longitude: 2.71836 },

@@ -19,21 +19,28 @@ const dist = (factoryCode: string, distanceKm: number, durationMin = 60, compute
 const codes = (rows: { factory: { code: string } }[]) => rows.map(r => r.factory.code);
 
 describe('usines', () => {
-  it('les 9 usines, chacune avec sa couleur et des coordonnées', () => {
-    expect(FACTORY_CODES).toEqual(['COU', 'CSB', 'DSR', 'GUI', 'LPM', 'THO', 'TOU', 'VER', 'VOR']);
+  it('les 10 usines, chacune avec sa couleur et des coordonnées', () => {
+    expect(FACTORY_CODES).toEqual(['COU', 'CSB', 'DSR', 'GUI', 'LPM', 'NER', 'THO', 'TOU', 'VER', 'VOR']);
     FACTORIES.forEach(f => {
       expect(FACTORY_COLORS[f.code]).toBeTruthy();
       expect(Number.isFinite(f.latitude) && Number.isFinite(f.longitude)).toBe(true);
     });
   });
-  it('LPM est en Italie (coordonnées saisies en dur), les autres en France métropolitaine', () => {
+  it('LPM (Italie) et NER (Belgique) sont saisies en dur, les autres en France métropolitaine', () => {
     const lpm = FACTORIES.find(f => f.code === 'LPM')!;
     expect(lpm.longitude).toBeGreaterThan(7.5);
     expect(lpm.latitude).toBeCloseTo(44.41, 1);
-    FACTORIES.filter(f => f.code !== 'LPM').forEach(f => {
+    FACTORIES.filter(f => !['LPM', 'NER'].includes(f.code)).forEach(f => {
       expect(f.latitude).toBeGreaterThan(42); expect(f.latitude).toBeLessThan(51.2);
       expect(f.longitude).toBeGreaterThan(-5); expect(f.longitude).toBeLessThan(7);
     });
+  });
+  it('NER est positionnée à Harelbeke d’après OpenStreetMap', () => {
+    const ner = FACTORIES.find(f => f.code === 'NER')!;
+    expect(ner.name).toBe('RECTOR Nerva');
+    expect(ner.address).toBe('Kortrijksesteenweg 244, 8530 Harelbeke, Belgique');
+    expect(ner.latitude).toBeCloseTo(50.8459809, 6);
+    expect(ner.longitude).toBeCloseTo(3.2956552, 6);
   });
   it('la fonction serveur utilise exactement la même liste', () => {
     expect(SERVER_FACTORIES).toEqual(FACTORIES);
@@ -69,9 +76,10 @@ describe('usines qui livrent', () => {
     expect([...getDeliveringFactoryCodes(['THO', 'THO', 'CSB'], ['GUI'])].sort()).toEqual(['CSB', 'GUI', 'THO']);
   });
   it('sans tenir compte de la casse ni des espaces ; nom complet accepté ; valeurs inconnues ou vides ignorées', () => {
-    expect([...getDeliveringFactoryCodes([' tho ', '', null], ['Guimard', 'NER', 'Usine Nord', undefined])].sort()).toEqual(['GUI', 'THO']);
+    expect([...getDeliveringFactoryCodes([' tho ', '', null], ['Guimard', 'NER', 'Usine Nord', undefined])].sort()).toEqual(['GUI', 'NER', 'THO']);
     expect(factoryCodeOf('lpm')).toBe('LPM');
-    expect(factoryCodeOf('NER')).toBeNull();
+    expect(factoryCodeOf('ner')).toBe('NER');
+    expect(factoryCodeOf('Usine Nord')).toBeNull();
   });
   it('aucune usine : ensemble vide', () => {
     expect(getDeliveringFactoryCodes([], []).size).toBe(0);
@@ -80,28 +88,33 @@ describe('usines qui livrent', () => {
 
 describe('tri du tableau des distances', () => {
   const distances = [dist('THO', 128), dist('CSB', 164), dist('GUI', 98), dist('DSR', 150), dist('COU', 320),
-    dist('VER', 400), dist('TOU', 510), dist('VOR', 600), dist('LPM', 900)];
+    dist('VER', 400), dist('TOU', 510), dist('VOR', 600), dist('NER', 700), dist('LPM', 900)];
   it('usines qui livrent en tête, triées par distance, puis les autres de la plus proche à la plus éloignée', () => {
     const t = sortFactoryDistances(distances, new Set(['CSB', 'THO']));
     expect(codes(t.delivering)).toEqual(['THO', 'CSB']);
-    expect(codes(t.others)).toEqual(['GUI', 'DSR', 'COU', 'VER', 'TOU', 'VOR', 'LPM']);
+    expect(codes(t.others)).toEqual(['GUI', 'DSR', 'COU', 'VER', 'TOU', 'VOR', 'NER', 'LPM']);
   });
   it('une usine qui livre reste en tête même si elle est la plus éloignée', () => {
     const t = sortFactoryDistances(distances, new Set(['LPM']));
     expect(codes(t.delivering)).toEqual(['LPM']);
     expect(codes(t.others)[0]).toBe('GUI');
-    expect(t.others).toHaveLength(8);
+    expect(t.others).toHaveLength(9);
+  });
+  it('NER livrante est en tête, puis les autres usines sont triées par distance', () => {
+    const t = sortFactoryDistances(distances, new Set(['NER']));
+    expect(codes(t.delivering)).toEqual(['NER']);
+    expect(codes(t.others)).toEqual(['GUI', 'THO', 'DSR', 'CSB', 'COU', 'VER', 'TOU', 'VOR', 'LPM']);
   });
   it('aucune usine ne livre encore : toutes les usines triées par distance', () => {
     const t = sortFactoryDistances(distances, new Set());
     expect(t.delivering).toEqual([]);
-    expect(codes(t.others)).toEqual(['GUI', 'THO', 'DSR', 'CSB', 'COU', 'VER', 'TOU', 'VOR', 'LPM']);
+    expect(codes(t.others)).toEqual(['GUI', 'THO', 'DSR', 'CSB', 'COU', 'VER', 'TOU', 'VOR', 'NER', 'LPM']);
   });
-  it('les 9 usines figurent toujours ; sans distance : en dernier de leur groupe, par code', () => {
+  it('les 10 usines figurent toujours ; sans distance : en dernier de leur groupe, par code', () => {
     const t = sortFactoryDistances([dist('THO', 128), dist('GUI', 98)], new Set(['THO', 'CSB']));
     expect(codes(t.delivering)).toEqual(['THO', 'CSB']);
     expect(t.delivering[1].distanceKm).toBeNull();
-    expect(codes(t.others)).toEqual(['GUI', 'COU', 'DSR', 'LPM', 'TOU', 'VER', 'VOR']);
+    expect(codes(t.others)).toEqual(['GUI', 'COU', 'DSR', 'LPM', 'NER', 'TOU', 'VER', 'VOR']);
   });
   it('à distance égale : par code', () => {
     const t = sortFactoryDistances([dist('VOR', 100), dist('COU', 100)], new Set(['VOR', 'COU']));

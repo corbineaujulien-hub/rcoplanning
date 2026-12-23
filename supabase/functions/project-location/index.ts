@@ -3,7 +3,7 @@
 //  - « manual »  : enregistre la position placée à la main, puis calcule les distances ;
 //  - « ensure »  : garde la position existante (ou localise l'adresse enregistrée si le chantier n'en a pas),
 //                  puis calcule les distances (rattrapage, réimportation, bouton « Recalculer »).
-// Distances : OpenRouteService, profil poids lourd, un seul appel « matrix » pour les 9 usines.
+// Distances : OpenRouteService, profil poids lourd, un seul appel « matrix » pour toutes les usines.
 // La clé OpenRouteService reste côté serveur. En cas d'échec du service, les anciennes distances sont gardées.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
@@ -85,7 +85,7 @@ function nearbyPoints(latitude: number, longitude: number): { latitude: number; 
 }
 
 /**
- * Distances usine → chantier (km) et temps de trajet (minutes) : un seul appel pour les 9 usines.
+ * Distances usine → chantier (km) et temps de trajet (minutes) : un seul appel pour toutes les usines.
  * Si aucun itinéraire poids lourd n'atteint le chantier (site fermé, voie privée, terrain nu), un second
  * appel cherche l'itinéraire vers le point voisin le plus proche qui en a un (2,5 km au plus) ;
  * la position enregistrée du chantier ne change pas.
