@@ -19,8 +19,10 @@ function easterSunday(year: number): Date {
 
 export function getFrenchHolidays(year: number): Set<string> {
   const holidays = new Set<string>();
-  const fmt = (d: Date) => d.toISOString().slice(0, 10);
-  const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86400000);
+  // Heure locale uniquement : pas de toISOString() (UTC) ni d'addition de millisecondes (changement d'heure).
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const fmt = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
   // Fixed holidays
   holidays.add(`${year}-01-01`); // Jour de l'An

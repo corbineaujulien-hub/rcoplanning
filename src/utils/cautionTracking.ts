@@ -52,6 +52,19 @@ export function excelDateSerial(iso: string) {
   const epoch = new Date(1899, 11, 30, 12);
   return Math.round((date.getTime() - epoch.getTime()) / 86400000);
 }
+/** Applique le format date DD/MM/YYYY aux cellules numériques des colonnes dont l'en-tête (ligne 1) est listé. */
+export function applyExcelDateFormat(ws: any, headers: string[]) {
+  if (!ws['!ref']) return;
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  for (let c = range.s.c; c <= range.e.c; c++) {
+    const header = ws[XLSX.utils.encode_cell({ r: range.s.r, c })]?.v;
+    if (!headers.includes(header)) continue;
+    for (let r = range.s.r + 1; r <= range.e.r; r++) {
+      const cell = ws[XLSX.utils.encode_cell({ r, c })];
+      if (cell?.t === 'n') cell.z = 'DD/MM/YYYY';
+    }
+  }
+}
 export interface CautionExportRow extends CautionTracking { chantier: string; caution: string; statut: string; archived: boolean }
 export function buildCautionsWorkbook(rows: CautionExportRow[]) {
   const data = [['Chantier', 'Caution', 'Statut', 'Date de demande', "Date d’obtention", "Date d’échéance", 'Commentaire', 'Chantier archivé'],

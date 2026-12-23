@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
+import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { getDefaultAdv } from '@/utils/adv';
-import { remapTrackingRows } from '@/utils/cautionTracking';
+import { remapTrackingRows, excelDateSerial, applyExcelDateFormat } from '@/utils/cautionTracking';
 import { saveAs } from 'file-saver';
 import * as XLSX from 'xlsx';
 import { format, parseISO } from 'date-fns';
@@ -114,7 +115,7 @@ function sanitizeName(s: string): string {
   return (s || 'chantier').replace(/[^a-zA-Z0-9À-ÿ_-]+/g, '_').replace(/^_+|_+$/g, '') || 'chantier';
 }
 
-function buildDatabaseExcelBlob(elements: BeamElement[], trucks: Truck[], teams: Team[]): Blob {
+export function buildDatabaseWorkbook(elements: BeamElement[], trucks: Truck[], teams: Team[]): XLSX.WorkBook {
   const elementTruck = new Map<string, Truck>();
   trucks.forEach(t => t.elementIds.forEach(id => elementTruck.set(id, t)));
   const elementById = new Map(elements.map(e => [e.id, e]));
@@ -131,7 +132,7 @@ function buildDatabaseExcelBlob(elements: BeamElement[], trucks: Truck[], teams:
       'Poids (t)': el.weight,
       'Usine': el.factory,
       'Numéro camion': truck ? truck.number : '',
-      'Date camion': truck?.date ? format(parseISO(truck.date), 'dd/MM/yyyy') : '',
+      'Date camion': truck?.date ? excelDateSerial(truck.date.slice(0, 10)) : '', // vraie date Excel (numéro de série)
       'Catégorie de transport': truck ? TRANSPORT_CATEGORIES[getEffectiveCategory(truck, truckEls)].label : '',
       'Transporteur': truck?.transporter?.trim() || '',
       'Moyen de manutention': truck?.handlingMeans?.[el.factory] || '',
@@ -140,8 +141,14 @@ function buildDatabaseExcelBlob(elements: BeamElement[], trucks: Truck[], teams:
     return row;
   });
   const ws = XLSX.utils.json_to_sheet(rows);
+  applyExcelDateFormat(ws, ['Date camion']);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Base de données');
+  return wb;
+}
+
+function buildDatabaseExcelBlob(elements: BeamElement[], trucks: Truck[], teams: Team[]): Blob {
+  const wb = buildDatabaseWorkbook(elements, trucks, teams);
   const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   return new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
@@ -158,7 +165,7 @@ export function summarizeBundle(b: ProjectBundle): ArchiveContentSummary {
   b.trucks.forEach(t => {
     if (!t.date) return;
     const d = parseISO(t.date);
-    weekKeys.add(`${d.getFullYear()}-${format(d, 'II')}`);
+    weekKeys.add(`${getISOWeekAndYear(d).year}-${String(getISOWeekAndYear(d).week).padStart(2, '0')}`);
   });
   return { weeks: weekKeys.size, trucks: b.trucks.length, elements: b.beam_elements.length, plans: b.plans.length };
 }
@@ -184,8 +191,8 @@ export async function exportProjectArchiveZip(projectId: string): Promise<void> 
   trucks.forEach(t => {
     if (!t.date) return;
     const d = parseISO(t.date);
-    const wn = parseInt(format(d, 'II'));
-    const y = d.getFullYear();
+    const wn = getISOWeekAndYear(d).week;
+    const y = getISOWeekAndYear(d).year;
     weekMap.set(`${y}-${wn}`, { weekNumber: wn, year: y });
   });
   const weeklyTabs = Array.from(weekMap.values()).sort((a, b) => a.year - b.year || a.weekNumber - b.weekNumber);

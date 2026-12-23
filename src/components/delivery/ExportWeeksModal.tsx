@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
+import { getISOWeekAndYear, isoWeekMonday } from '@/utils/isoWeek';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -51,14 +52,14 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
     const weeks = weeklyTabs.filter(w =>
       trucks.some(t => {
         const d = parseISO(t.date);
-        return parseInt(format(d, 'II')) === w.weekNumber && d.getFullYear() === w.year;
+        return getISOWeekAndYear(d).week === w.weekNumber && getISOWeekAndYear(d).year === w.year;
       })
     ).map(w => {
       const firstTruck = trucks.find(t => {
         const d = parseISO(t.date);
-        return parseInt(format(d, 'II')) === w.weekNumber && d.getFullYear() === w.year;
+        return getISOWeekAndYear(d).week === w.weekNumber && getISOWeekAndYear(d).year === w.year;
       });
-      const refDate = firstTruck ? parseISO(firstTruck.date) : new Date(w.year, 0, 1 + (w.weekNumber - 1) * 7);
+      const refDate = firstTruck ? parseISO(firstTruck.date) : isoWeekMonday(w.year, w.weekNumber);
       const weekStart = startOfISOWeek(refDate);
       const weekEnd = endOfISOWeek(refDate);
       return {
@@ -78,8 +79,8 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
   const handleOpenChange = (o: boolean) => {
     if (o) {
       const now = new Date();
-      const currentYear = now.getFullYear();
-      const currentWeekNumber = parseInt(format(now, 'II'));
+      const currentYear = getISOWeekAndYear(now).year;
+      const currentWeekNumber = getISOWeekAndYear(now).week;
       setSelected(new Set(
         availableWeeks
           .filter(w => {
@@ -97,8 +98,8 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
   useEffect(() => {
     if (open) {
       const now = new Date();
-      const currentYear = now.getFullYear();
-      const currentWeekNumber = parseInt(format(now, 'II'));
+      const currentYear = getISOWeekAndYear(now).year;
+      const currentWeekNumber = getISOWeekAndYear(now).week;
       const defaultSelected = availableWeeks
         .filter(w => {
           if (w.year > currentYear) return true;
@@ -116,7 +117,7 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
     const availableKeys = new Set(availableWeeks.map(w => w.key));
     return trucks.filter(t => {
       const d = parseISO(t.date);
-      return availableKeys.has(`${d.getFullYear()}-${parseInt(format(d, 'II'))}`);
+      return availableKeys.has(`${getISOWeekAndYear(d).year}-${getISOWeekAndYear(d).week}`);
     });
   }, [trucks, availableWeeks]);
 
@@ -213,7 +214,7 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
     const baseFiltered = decorated
       .filter(d => {
         const dt = parseISO(d.truck.date);
-        const key = `${dt.getFullYear()}-${parseInt(format(dt, 'II'))}`;
+        const key = `${getISOWeekAndYear(dt).year}-${getISOWeekAndYear(dt).week}`;
         return selectedKeys.has(key)
           && d.factories.some(f => factorySet.has(f))
           && transporterSet.has(d.transporterKey)
@@ -279,8 +280,8 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
         <div className="flex-1 min-h-[80px] max-h-[250px] overflow-y-auto border rounded-md p-2 space-y-2">
           {availableWeeks.map((w, i) => {
             const now = new Date();
-            const currentYear = now.getFullYear();
-            const currentWeekNumber = parseInt(format(now, 'II'));
+            const currentYear = getISOWeekAndYear(now).year;
+            const currentWeekNumber = getISOWeekAndYear(now).week;
             const isPast = w.year < currentYear || (w.year === currentYear && w.weekNumber < currentWeekNumber);
             const next = availableWeeks[i + 1];
             const nextIsPast = next && (next.year < currentYear || (next.year === currentYear && next.weekNumber < currentWeekNumber));

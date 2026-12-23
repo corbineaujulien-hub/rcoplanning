@@ -14,3 +14,11 @@
 - [x] Corriger Samuel LALLOUE et Mickael CHAMORET dans la liste des chargés d’études et renommer les chantiers déjà affectés.
 - [x] Aligner le filtre CDE sur CDA : aucune case par défaut, réinitialisation vide, options indisponibles décochées et vérification connectée.
 - [x] Renommer la colonne CDT en CDT/CDE dans le Gantt du planning de charge, son export Excel, le tableau ADV et son export Excel ; filtres et bloc Charge inchangés.
+# Lot 1 — corrections urgentes (audit du 23/12/2026)
+- [x] Jours fériés mobiles calculés en heure locale.
+- [x] Semaine ISO rattachée à l’année ISO (fonctions uniques, 8 fichiers) et lundi de semaine exact.
+- [x] Catégorie forcée prioritaire dans l’export Base de données et les listes de camions.
+- [x] Tri par id des lectures paginées.
+- [x] % de planification calculé sur tous les camions, quel que soit le filtre produit.
+- [x] Vraies dates Excel dans l’archive ZIP et le tableau de bord ADV.
+- [x] Tests Vitest en fuseau Europe/Paris.

@@ -97,7 +97,9 @@ export function DeliveryProvider({ children, projectId, token }: DeliveryProvide
         const PAGE_SIZE = 1000;
         const ELEMENT_COLS = 'id, repere, zone, product_type, section, length, weight, factory';
         const fetchElementsPage = (page: number) =>
-          supabase.from('beam_elements').select(ELEMENT_COLS).eq('project_id', projectId).range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
+          supabase.from('beam_elements').select(ELEMENT_COLS).eq('project_id', projectId)
+            .order('id', { ascending: true }) // tri stable entre les pages
+            .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
 
         // Les autres tables sont chargées en parallèle du premier lot d'éléments.
         const [firstElemsRes, trucksRes, plansRes, teamsRes, forecastRes] = await Promise.all([

@@ -19,8 +19,9 @@ import {
 } from '@/types/delivery';
 import {
   getWeeksBetween, getWeekKeyForDate, getPoseurColor, UNASSIGNED_POSEUR,
-  ISOWeek,
+  ISOWeek, computePlanningStatus, truckMatchesProductFilter,
 } from '@/utils/loadPlanningUtils';
+import { isoWeekMonday } from '@/utils/isoWeek';
 import { SUPPLY_ONLY_LABEL, SUPPLY_ONLY_COLOR, getDisplayCDT, getDisplayPoseur, getFilterCDT, UNASSIGNED_CDE, getDesignManagerFilterKey, matchesDesignManagerFilter, retainAvailableDesignManagers } from '@/utils/supplyOnly';
 import { exportLoadPlanningPdf } from '@/utils/loadPlanningPdfUtils';
 import { exportLoadPlanningExcel } from '@/utils/loadPlanningExcelUtils';
@@ -84,7 +85,9 @@ async function fetchAllPaginated<T = any>(table: string, columns: string): Promi
   let all: T[] = [];
   let p = 0;
   while (true) {
-    const { data, error } = await (supabase.from as any)(table).select(columns).range(p * PAGE, (p + 1) * PAGE - 1);
+    const { data, error } = await (supabase.from as any)(table).select(columns)
+      .order('id', { ascending: true }) // tri stable : aucune ligne sautée ni lue deux fois entre deux pages
+      .range(p * PAGE, (p + 1) * PAGE - 1);
     if (error) throw error;
     if (!data || data.length === 0) break;
     all = [...all, ...data];
@@ -175,15 +178,6 @@ function stripPhone(s: string): string {
 // Date → "YYYY-MM-DD" en heure locale (toISOString est en UTC et décale d'un jour selon l'heure)
 function toLocalISODate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function simpleISOWeekStart(year: number, week: number): Date {
-  // Returns Monday of given ISO week (approximation good enough for sorting)
-  const simple = new Date(Date.UTC(year, 0, 1 + (week - 1) * 7));
-  const day = simple.getUTCDay() || 7;
-  if (day <= 4) simple.setUTCDate(simple.getUTCDate() - day + 1);
-  else simple.setUTCDate(simple.getUTCDate() + 8 - day);
-  return simple;
 }
 
 function sortWithSentinelLast<T>(arr: T[], keyFn: (x: T) => string, sentinels: string[]): T[] {
@@ -423,26 +417,16 @@ export default function LoadPlanning() {
 
       // Product filter ---------------------------------------------------
       const productFilterActive = filterProduct.size > 0;
-      const truckMatchesProduct = (t: TruckRow) => {
-        if (!productFilterActive) return true;
-        const els = (t.element_ids || []).map(id => elementsById.get(id)).filter(Boolean) as ElementRow[];
-        return els.some(e => {
-          const ft = getForecastType(e.product_type);
-          return ft != null && filterProduct.has(ft);
-        });
-      };
+      const truckMatchesProduct = (t: TruckRow) =>
+        truckMatchesProductFilter((t.element_ids || []).map(id => elementsById.get(id)?.product_type), filterProduct);
       const projTrucks = allProjTrucks.filter(truckMatchesProduct);
       const projTransports = allProjTransports.filter(ft =>
         !productFilterActive || !ft.productType || filterProduct.has(ft.productType)
       );
 
       const projElements = elements.filter(e => e.project_id === project.id);
-      const totalWeight = projElements.reduce((s, e) => s + (e.weight || 0), 0);
-      const loadedSet = new Set<string>();
-      projTrucks.forEach(t => (t.element_ids || []).forEach(id => loadedSet.add(id)));
-      const loadedWeight = projElements.reduce((s, e) => loadedSet.has(e.id) ? s + (e.weight || 0) : s, 0);
-      const planningPct = totalWeight > 0 ? Math.round((loadedWeight / totalWeight) * 100) : 0;
-      const isFullyComplete = project.database_complete === true && planningPct === 100;
+      // % de planification : sur TOUS les camions du chantier, indépendamment du filtre produit.
+      const { planningPct, isFullyComplete, totalWeight, loadedWeight } = computePlanningStatus(projElements, allProjTrucks, project.database_complete === true);
 
       const realByWeek = new Map<string, Record<string, Record<TransportCategory, number>>>();
       const teamsByWeek = new Map<string, Set<string>>();
@@ -495,7 +479,7 @@ export default function LoadPlanning() {
           if (realByWeek.has(wk)) return false;
           // Exclude past weeks from denominator so future weeks distribute the full remainder
           if (w && w.start.getTime() < currentWeekStart.getTime()) return false;
-          if (!w && simpleISOWeekStart(fw.year, fw.weekNumber).getTime() < currentWeekStart.getTime()) return false;
+          if (!w && isoWeekMonday(fw.year, fw.weekNumber).getTime() < currentWeekStart.getTime()) return false;
           return true;
         });
         const n = forecastOnlyProjWeeks.length;
@@ -701,7 +685,7 @@ export default function LoadPlanning() {
     });
     const fc = new Map<string, string>();
     forecastWeeks.forEach(fw => {
-      const simple = toLocalISODate(simpleISOWeekStart(fw.year, fw.weekNumber));
+      const simple = toLocalISODate(isoWeekMonday(fw.year, fw.weekNumber));
       const cur = fc.get(fw.projectId);
       if (!cur || simple < cur) fc.set(fw.projectId, simple);
     });

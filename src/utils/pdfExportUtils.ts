@@ -1,4 +1,5 @@
 import jsPDF from 'jspdf';
+import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { getProjectInfoDisplayCDT } from '@/utils/supplyOnly';
 import { BeamElement, TransportCategory, TRANSPORT_CATEGORIES, ProjectInfo } from '@/types/delivery';
 import { getTransportCategory, getTruckWeight, getTruckMaxLength, getTruckFactories, getTruckZones, getFactoryColor, getEffectiveCategory } from '@/utils/transportUtils';
@@ -656,7 +657,7 @@ export async function exportAllWeeksPdf(
     const weekTrucks = allTrucks
       .filter(t => {
         const d = parseISO(t.date);
-        return parseInt(format(d, 'II')) === w.weekNumber && d.getFullYear() === w.year;
+        return getISOWeekAndYear(d).week === w.weekNumber && getISOWeekAndYear(d).year === w.year;
       })
       .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 
@@ -665,8 +666,8 @@ export async function exportAllWeeksPdf(
     const cumulativeWeight = allTrucksCumulative
       .filter(t => {
         const d = parseISO(t.date);
-        const wn = parseInt(format(d, 'II'));
-        const y = d.getFullYear();
+        const wn = getISOWeekAndYear(d).week;
+        const y = getISOWeekAndYear(d).year;
         return (y < w.year) || (y === w.year && wn <= w.weekNumber);
       })
       .reduce((sum, t) => sum + getTruckWeight(getTruckElements(t.id)), 0);
@@ -676,8 +677,8 @@ export async function exportAllWeeksPdf(
     allTrucksCumulative
       .filter(t => {
         const d = parseISO(t.date);
-        const wn = parseInt(format(d, 'II'));
-        const y = d.getFullYear();
+        const wn = getISOWeekAndYear(d).week;
+        const y = getISOWeekAndYear(d).year;
         return (y < w.year) || (y === w.year && wn <= w.weekNumber);
       })
       .forEach(t => {

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { toast } from 'sonner';
 import { useDelivery } from '@/context/DeliveryContext';
 import { BeamElement, Truck, TRANSPORT_CATEGORIES, TransportCategory, Plan, HANDLING_MEANS_OPTIONS, FORECAST_PRODUCT_TYPES, getForecastType } from '@/types/delivery';
@@ -940,7 +941,7 @@ export default function TruckCompositionTab() {
             <div className="flex items-center gap-2">
               <Button variant="outline" size="icon" onClick={() => navigate(-1)}><ChevronLeft className="h-4 w-4" /></Button>
               <h2 className="text-lg font-semibold capitalize min-w-[200px] text-center">
-                {viewMode === 'month' ? format(currentDate, 'MMMM yyyy', { locale: fr }) : viewMode === 'week' ? `Semaine ${format(currentDate, 'II')} – ${format(startOfWeek(currentDate, { weekStartsOn: 1 }), 'dd/MM', { locale: fr })} au ${format(endOfWeek(currentDate, { weekStartsOn: 1 }), 'dd/MM/yyyy', { locale: fr })}` : format(currentDate, 'EEEE dd MMMM yyyy', { locale: fr })}
+                {viewMode === 'month' ? format(currentDate, 'MMMM yyyy', { locale: fr }) : viewMode === 'week' ? `Semaine ${String(getISOWeekAndYear(currentDate).week).padStart(2, '0')} – ${format(startOfWeek(currentDate, { weekStartsOn: 1 }), 'dd/MM', { locale: fr })} au ${format(endOfWeek(currentDate, { weekStartsOn: 1 }), 'dd/MM/yyyy', { locale: fr })}` : format(currentDate, 'EEEE dd MMMM yyyy', { locale: fr })}
               </h2>
               <Button variant="outline" size="icon" onClick={() => navigate(1)}><ChevronRight className="h-4 w-4" /></Button>
             </div>
@@ -1618,7 +1619,7 @@ export default function TruckCompositionTab() {
           <div className="space-y-2">
             {existingTrucks.map(t => {
               const els = getTruckElements(t.id);
-              const cat = getTransportCategory(els);
+              const cat = getEffectiveCategory(t, els);
               return (
                 <Button key={t.id} variant="outline" className="w-full justify-start gap-2" onClick={() => handleExistingPick(t.id)}>
                   <span className={`w-3 h-3 rounded-full ${getCategoryColorClass(cat)}`} />
@@ -1717,7 +1718,7 @@ export default function TruckCompositionTab() {
             <div className="space-y-1 max-h-[40vh] overflow-y-auto">
               {trucks.map(truck => {
                 const els = getTruckElements(truck.id);
-                const cat = getTransportCategory(els);
+                const cat = getEffectiveCategory(truck, els);
                 const currentTeam = teams.find(t => t.id === truck.teamId);
                 return (
                   <label key={truck.id} className="flex items-center gap-2 p-2 rounded-md border cursor-pointer hover:bg-secondary/50 transition-colors">

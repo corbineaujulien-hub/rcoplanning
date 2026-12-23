@@ -21,6 +21,11 @@ export function getEffectiveCategory(truck: Truck | null | undefined, elements: 
   return getTransportCategory(elements);
 }
 
+/** Libellé de la catégorie d'un camion : la catégorie forcée est prioritaire sur la catégorie calculée. */
+export function getTruckCategoryLabel(truck: Truck | null | undefined, elements: BeamElement[]): string {
+  return TRANSPORT_CATEGORIES[getEffectiveCategory(truck, elements)].label;
+}
+
 export function getTruckWeight(elements: BeamElement[]): number {
   return elements.reduce((sum, el) => sum + el.weight, 0);
 }

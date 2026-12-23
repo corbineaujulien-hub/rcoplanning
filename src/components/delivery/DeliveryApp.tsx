@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { useSearchParams } from 'react-router-dom';
 import ActiveUsersNotification from '@/components/ActiveUsersNotification';
 import { Progress } from '@/components/ui/progress';
@@ -34,8 +35,8 @@ export default function DeliveryApp() {
     const weeks = new Map<string, { weekNumber: number; year: number }>();
     trucks.forEach(t => {
       const d = parseISO(t.date);
-      const wn = parseInt(format(d, 'II'));
-      const y = d.getFullYear();
+      const wn = getISOWeekAndYear(d).week;
+      const y = getISOWeekAndYear(d).year;
       const key = `${y}-${wn}`;
       if (!weeks.has(key)) weeks.set(key, { weekNumber: wn, year: y });
     });
@@ -51,8 +52,8 @@ export default function DeliveryApp() {
         // Check if this team has trucks in this week
         const hasData = trucks.some(t => {
           const d = parseISO(t.date);
-          const wn = parseInt(format(d, 'II'));
-          const y = d.getFullYear();
+          const wn = getISOWeekAndYear(d).week;
+          const y = getISOWeekAndYear(d).year;
           return wn === w.weekNumber && y === w.year && t.teamId === team.id;
         });
         if (hasData) {
@@ -62,8 +63,8 @@ export default function DeliveryApp() {
       // Also check for trucks with no team assigned
       const hasUnassigned = trucks.some(t => {
         const d = parseISO(t.date);
-        const wn = parseInt(format(d, 'II'));
-        const y = d.getFullYear();
+        const wn = getISOWeekAndYear(d).week;
+        const y = getISOWeekAndYear(d).year;
         return wn === w.weekNumber && y === w.year && !t.teamId;
       });
       if (hasUnassigned) {

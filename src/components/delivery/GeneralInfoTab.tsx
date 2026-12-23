@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { isoWeekMonday } from '@/utils/isoWeek';
 import { useDelivery } from '@/context/DeliveryContext';
 import { CONDUCTORS, SUBCONTRACTORS, BUSINESS_MANAGERS, DESIGN_MANAGERS, Team, ForecastedTransport, FORECAST_TRANSPORT_CATEGORIES, ForecastTransportCategory, FORECAST_PRODUCT_TYPES } from '@/types/delivery';
 import { getProjectInfoDisplayCDT } from '@/utils/supplyOnly';
@@ -312,7 +313,7 @@ function ForecastWeeksCard({
 
   const inRange = (year: number, week: number) => {
     // Use a quick check: build week start using ISO and check membership
-    const simple = new Date(Date.UTC(year, 0, 1 + (week - 1) * 7));
+    const simple = isoWeekMonday(year, week);
     return simple >= new Date(fromDate.getFullYear(), fromDate.getMonth(), 1)
       && simple <= new Date(toDate.getFullYear(), toDate.getMonth() + 1, 0);
   };

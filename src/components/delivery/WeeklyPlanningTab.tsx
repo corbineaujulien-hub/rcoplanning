@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
+import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { useDelivery } from '@/context/DeliveryContext';
 import { getTransportCategory, getTruckWeight, getTruckMaxLength, getTruckFactories, getTruckZones, getProductCountsByType, getCategoryColorClass, getFactoryColor, getEffectiveCategory } from '@/utils/transportUtils';
 import { TRANSPORT_CATEGORIES, BeamElement, HANDLING_MEANS_OPTIONS } from '@/types/delivery';
@@ -29,8 +30,8 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
     return trucks
       .filter(t => {
         const d = parseISO(t.date);
-        const wn = parseInt(format(d, 'II'));
-        const y = d.getFullYear();
+        const wn = getISOWeekAndYear(d).week;
+        const y = getISOWeekAndYear(d).year;
         if (wn !== weekNumber || y !== year) return false;
         if (teamId !== undefined) return t.teamId === teamId;
         return true;
@@ -138,8 +139,8 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
     const allWeeksBefore = trucks
       .filter(t => {
         const d = parseISO(t.date);
-        const wn = parseInt(format(d, 'II'));
-        const y = d.getFullYear();
+        const wn = getISOWeekAndYear(d).week;
+        const y = getISOWeekAndYear(d).year;
         return (y < year) || (y === year && wn <= weekNumber);
       });
     return allWeeksBefore.reduce((sum, t) => sum + getTruckWeight(getTruckElements(t.id)), 0);
@@ -151,8 +152,8 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
     trucks
       .filter(t => {
         const d = parseISO(t.date);
-        const wn = parseInt(format(d, 'II'));
-        const y = d.getFullYear();
+        const wn = getISOWeekAndYear(d).week;
+        const y = getISOWeekAndYear(d).year;
         return (y < year) || (y === year && wn <= weekNumber);
       })
       .forEach(t => {

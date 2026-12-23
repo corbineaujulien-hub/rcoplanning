@@ -1,4 +1,5 @@
 import XLSXStyle from 'xlsx-js-style';
+import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { getProjectInfoDisplayCDT } from './supplyOnly';
 import { parseISO, format } from 'date-fns';
 import { BeamElement, ProjectInfo, Team, Truck, TRANSPORT_CATEGORIES } from '@/types/delivery';
@@ -329,7 +330,7 @@ export function exportWeeklyExcelStyled(args: ExportWeeklyArgs): Blob | void {
     const weekTrucks = allowedTrucks
       .filter(t => {
         const d = parseISO(t.date);
-        return parseInt(format(d, 'II')) === w.weekNumber && d.getFullYear() === w.year;
+        return getISOWeekAndYear(d).week === w.weekNumber && getISOWeekAndYear(d).year === w.year;
       })
       .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 

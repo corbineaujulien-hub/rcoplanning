@@ -20,6 +20,8 @@ import { subscribeAdvChanged } from '@/utils/advSync';
 
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
+import { isoWeekMonday } from '@/utils/isoWeek';
+import { excelDateSerial, applyExcelDateFormat } from '@/utils/cautionTracking';
 
 const sb = supabase as any;
 
@@ -101,10 +103,6 @@ function badgeColor(b: Badge): string {
   return 'bg-gray-100 text-gray-700 border-gray-300';
 }
 
-function isoWeekMonday(year: number, week: number): Date {
-  return startOfISOWeek(setISOWeek(setISOWeekYear(new Date(year, 0, 4), year), week));
-}
-
 export default function AdvDashboard() {
   const navigate = useNavigate();
   const [projects, setProjects] = useState<ProjectRow[]>([]);
@@ -168,7 +166,7 @@ export default function AdvDashboard() {
         fetchAllPaginated<AdvRelance>(() => sb.from('adv_relances').select('id, project_id, demarche, source_id, type, echeance, statut').order('id')),
         // Date du premier camion agrégée côté base (évite de charger tous les camions)
         (supabase as any).rpc('project_progress_summary'),
-        fetchAllPaginated<ForecastWeekLite>(() => sb.from('forecast_weeks').select('project_id, year, week_number').order('project_id')),
+        fetchAllPaginated<ForecastWeekLite>(() => sb.from('forecast_weeks').select('project_id, year, week_number').order('project_id').order('id')),
         fetchAllPaginated<AccessLink>(() => supabase.from('project_access_links').select('project_id, token').order('id')),
       ]);
       if (cancelled) return;
@@ -332,7 +330,7 @@ export default function AdvDashboard() {
         'CDT/CDE': r.cdt,
         CDA: r.cda,
         Poseur: r.poseur,
-        'Date démarrage': r.startDate ? format(r.startDate, 'dd/MM/yyyy') : '',
+        'Date démarrage': r.startDate ? excelDateSerial(format(r.startDate, 'yyyy-MM-dd')) : '', // vraie date Excel
         'Score ADV': r.score + '%',
         'Compte client': adv?.compte_client || '',
         'Garantie SFAC': adv?.garantie_sfac || '',
@@ -346,12 +344,15 @@ export default function AdvDashboard() {
         const c = r.cautions[i];
         base[`Caution ${i + 1}`] = c ? `${c.nom} : ${c.statut}` : '';
       }
+      const nextRelance = projRelances.map(x => (x.echeance || '').slice(0, 10)).filter(Boolean).sort()[0];
+      base['Prochaine relance'] = nextRelance ? excelDateSerial(nextRelance) : ''; // vraie date Excel
       base['Relances à réaliser'] = projRelances.map(x => `${x.type} (${formatDateFR(x.echeance)})`).join(' | ');
       base['Commentaire'] = adv?.commentaire || '';
       return base;
     });
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(data);
+    applyExcelDateFormat(ws, ['Date démarrage', 'Prochaine relance']);
     XLSX.utils.book_append_sheet(wb, ws, 'Tableau ADV');
     const today = format(new Date(), 'dd-MM-yyyy');
     XLSX.writeFile(wb, `tableau_bord_ADV_${today}.xlsx`);

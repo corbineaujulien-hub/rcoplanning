@@ -1,7 +1,7 @@
 import { useState, useRef, useMemo } from 'react';
 import { useDelivery } from '@/context/DeliveryContext';
 import { BeamElement, Plan, PRODUCT_TYPES, TRANSPORT_CATEGORIES } from '@/types/delivery';
-import { getTransportCategory } from '@/utils/transportUtils';
+import { getTruckCategoryLabel } from '@/utils/transportUtils';
 import { Button } from '@/components/ui/button';
 import { DebouncedInput } from '@/components/ui/debounced-input';
 import { Input } from '@/components/ui/input';
@@ -568,7 +568,7 @@ export default function DatabaseTab() {
       let categoryLabel = '';
       if (info) {
         const truckEls = getTruckElements(info.truckId);
-        categoryLabel = TRANSPORT_CATEGORIES[getTransportCategory(truckEls)].label;
+        categoryLabel = getTruckCategoryLabel(trucks.find(t => t.id === info.truckId), truckEls);
       }
       const teamName = info?.teamId ? (teams.find(t => t.id === info.teamId)?.name || '') : '';
       const row: (string | number)[] = [

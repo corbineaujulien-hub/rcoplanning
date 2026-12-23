@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { useDelivery } from '@/context/DeliveryContext';
 import { Truck } from '@/types/delivery';
 import { getTransportCategory, getTruckWeight, getCategoryColorClass, getEffectiveCategory } from '@/utils/transportUtils';
@@ -88,7 +89,7 @@ export default function GeneralPlanningTab() {
         <div className="flex items-center gap-2">
           <Button variant="outline" size="icon" onClick={() => navigate(-1)}><ChevronLeft className="h-4 w-4" /></Button>
           <h2 className="text-lg font-semibold capitalize min-w-[200px] text-center">
-            {viewMode === 'month' ? format(currentDate, 'MMMM yyyy', { locale: fr }) : `Semaine ${format(currentDate, 'II')}`}
+            {viewMode === 'month' ? format(currentDate, 'MMMM yyyy', { locale: fr }) : `Semaine ${String(getISOWeekAndYear(currentDate).week).padStart(2, '0')}`}
           </h2>
           <Button variant="outline" size="icon" onClick={() => navigate(1)}><ChevronRight className="h-4 w-4" /></Button>
         </div>
