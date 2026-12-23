@@ -132,7 +132,7 @@ describe('Historique du planning — filtres appliqués par la base', () => {
     const q = applyHistoryFilters(fakeQuery(), 'p1', { ...EMPTY_HISTORY_FILTERS, repere: 'Pa13.1' });
     expect(q.calls).toContain('or("old_value->>products.ilike.\\"*Pa13.1*\\",new_value->>products.ilike.\\"*Pa13.1*\\"")');
     const special = applyHistoryFilters(fakeQuery(), 'p1', { ...EMPTY_HISTORY_FILTERS, repere: 'A_1%' });
-    expect(special.calls.join()).toContain('*A\\\\_1\\\\%*');
+    expect(special.calls.join()).toContain('*A\\\\\\\\_1\\\\\\\\%*');
   });
   it('les filtres se cumulent (ET)', () => {
     const q = applyHistoryFilters(fakeQuery(), 'p1', { from: '2026-12-01', to: '', users: ['a@rector.fr'], actions: [HISTORY_ACTION.productMoved], truckNumber: '14', repere: 'Po4' });

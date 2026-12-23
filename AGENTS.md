@@ -19,3 +19,5 @@
 - Shared constants: NO_VALUE / NO_TEAM_LABEL (src/utils/constants.ts), brand and status colours (src/utils/colors.ts), ADV status texts (ADV_STATUS / RELANCE_STATUS in adv.ts, compared by a test with the trigger in drizzle/migrations); no literal copies elsewhere.
 - xlsx-js-style is the only Excel library; noUnusedLocals and noUnusedParameters are on, so unused code fails the typecheck.
 - Truck counts are rounded up with ceilStable (loadPlanningUtils) so totals do not depend on the order projects are added.
+- planning_history is written only by database triggers (trucks, truck_elements); multi-truck changes use one RPC each (bulk_update_trucks, delete_all_trucks, move_truck_element, import_trucks) so a gesture is one transaction and one summary line; a new trucks column also goes in import_trucks (tested against TRUCK_COLUMNS).
+- Planning history is read only when its panel opens (usePlanningHistory), 50 rows per page, filters applied by the database, no Realtime, never in project loading; texts, actions and filters live in src/utils/planningHistory.ts.
