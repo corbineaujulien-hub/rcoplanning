@@ -1,21 +1,21 @@
+import { STATUS_ORANGE } from '@/utils/colors';
+import { NO_VALUE, NO_TEAM_LABEL } from '@/utils/constants';
 import { getHeaderLines } from '@/utils/supplyOnly';
 import { parseLocalDate, formatDateFR, formatDayMonthFR, formatDateLongFR } from '@/utils/dates';
 import { FILE_SUFFIXES, fileSuffix } from '@/utils/fileNames';
 import { useState, useMemo, useCallback } from 'react';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { useDelivery } from '@/context/DeliveryContext';
-import { getTransportCategory, getTruckWeight, getTruckMaxLength, getTruckFactories, getTruckZones, getProductCountsByType, getCategoryColorClass, getFactoryColor, getEffectiveCategory } from '@/utils/transportUtils';
-import { TRANSPORT_CATEGORIES, BeamElement, HANDLING_MEANS_OPTIONS } from '@/types/delivery';
+import { getTruckWeight, getTruckMaxLength, getTruckFactories, getTruckZones, getProductCountsByType, getCategoryColorClass, getFactoryColor, getEffectiveCategory } from '@/utils/transportUtils';
+import { TRANSPORT_CATEGORIES } from '@/types/delivery';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Truck as TruckIcon, Weight, Ruler, Factory, Package, FileSpreadsheet, Download, MessageSquare, MapPin, X, Wrench, AlertTriangle } from 'lucide-react';
-import { format, startOfWeek, endOfWeek } from 'date-fns';
-import { fr } from 'date-fns/locale';
+import { startOfWeek, endOfWeek } from 'date-fns';
 import { exportWeekPdf } from '@/utils/pdfExportUtils';
 import { exportWeeklyExcelStyled } from '@/utils/weeklyExcelExport';
-import { getProjectInfoDisplayCDT } from '@/utils/supplyOnly';
 
 interface WeeklyPlanningTabProps {
   weekNumber: number;
@@ -54,7 +54,7 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
     if (exclude !== 'transporter' && transporterFilter.size > 0) {
       filtered = filtered.filter(t => {
         const transporter = t.transporter?.trim() || '';
-        if (transporter === '') return transporterFilter.has('__sans_transporteur__');
+        if (transporter === '') return transporterFilter.has(NO_VALUE);
         return transporterFilter.has(transporter);
       });
     }
@@ -109,7 +109,7 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
     if (transporterFilter.size > 0) {
       filtered = filtered.filter(t => {
         const transporter = t.transporter?.trim() || '';
-        if (transporter === '') return transporterFilter.has('__sans_transporteur__');
+        if (transporter === '') return transporterFilter.has(NO_VALUE);
         return transporterFilter.has(transporter);
       });
     }
@@ -197,9 +197,9 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
   // Transporter filter suffix for filenames
   const transporterSuffix = useMemo(() => {
     if (transporterFilter.size === 0) return '';
-    const realTransporters = [...transporterFilter].filter(t => t !== '__sans_transporteur__');
+    const realTransporters = [...transporterFilter].filter(t => t !== NO_VALUE);
     if (realTransporters.length === 1) return fileSuffix([realTransporters[0]]);
-    if (transporterFilter.size === 1 && transporterFilter.has('__sans_transporteur__')) return FILE_SUFFIXES.sansTransporteur;
+    if (transporterFilter.size === 1 && transporterFilter.has(NO_VALUE)) return FILE_SUFFIXES.sansTransporteur;
     return FILE_SUFFIXES.multiTransporteurs;
   }, [transporterFilter]);
 
@@ -210,7 +210,7 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
   const currentTeamName = useMemo(() => {
     if (!hasMultipleTeams) return '';
     if (teamId === undefined) return 'Multi-équipes';
-    if (teamId === '__none__' || !teamId) return 'Sans équipe';
+    if (teamId === NO_VALUE || !teamId) return NO_TEAM_LABEL;
     return teams.find(t => t.id === teamId)?.name || '';
   }, [hasMultipleTeams, teamId, teams]);
 
@@ -300,7 +300,7 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
                     <div className="space-y-1">
                       {weekTransporterList.hasEmpty && (
                         <label className="flex items-center gap-2 text-sm cursor-pointer hover:bg-muted/50 rounded px-1 py-0.5">
-                          <Checkbox checked={transporterFilter.has('__sans_transporteur__')} onCheckedChange={() => setTransporterFilter(prev => { const next = new Set(prev); next.has('__sans_transporteur__') ? next.delete('__sans_transporteur__') : next.add('__sans_transporteur__'); return next; })} />
+                          <Checkbox checked={transporterFilter.has(NO_VALUE)} onCheckedChange={() => setTransporterFilter(prev => { const next = new Set(prev); next.has(NO_VALUE) ? next.delete(NO_VALUE) : next.add(NO_VALUE); return next; })} />
                           <span className="text-xs italic text-muted-foreground">Sans transporteur</span>
                         </label>
                       )}
@@ -376,7 +376,7 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
                           <span className={`${getCategoryColorClass(cat)} px-2 py-0.5 rounded text-xs font-medium`}>{catInfo.label}</span>
                           {truck.forcedCategory && (
                             <span title={`Catégorie forcée : ${catInfo.label} — Motif : ${truck.forcedCategoryReason || '—'}`}>
-                              <AlertTriangle className="h-4 w-4" style={{ color: '#f97316' }} />
+                              <AlertTriangle className="h-4 w-4" style={{ color: STATUS_ORANGE }} />
                             </span>
                           )}
                           {truck.transporter?.trim() && (

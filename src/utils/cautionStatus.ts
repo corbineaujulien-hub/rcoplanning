@@ -1,8 +1,6 @@
 import { replaceRelances } from '@/utils/advRelances';
-import { toLocalISODate } from './dates';
-import { format } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
-import { AdvDemarcheKey, findRelanceRules } from '@/utils/adv';
+import { AdvDemarcheKey } from '@/utils/adv';
 import { CautionTracking, emptyTracking, TRACKING_COLUMNS } from '@/utils/cautionTracking';
 import { notifyAdvChanged } from '@/utils/advSync';
 

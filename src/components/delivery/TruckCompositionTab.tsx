@@ -1,3 +1,5 @@
+import { STATUS_GREEN, STATUS_ORANGE, STATUS_RED } from '@/utils/colors';
+import { NO_VALUE } from '@/utils/constants';
 import { today as getToday } from '@/utils/dates';
 import { computeForecast } from '@/utils/forecast';
 import { parseLocalDate, toLocalISODate, formatDateFR, formatDayMonthFR, formatDateLongFR, formatMonthFR } from '@/utils/dates';
@@ -6,7 +8,7 @@ import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { toast } from 'sonner';
 import { useDelivery } from '@/context/DeliveryContext';
-import { BeamElement, Truck, TRANSPORT_CATEGORIES, TransportCategory, Plan, HANDLING_MEANS_OPTIONS, FORECAST_PRODUCT_TYPES, getForecastType } from '@/types/delivery';
+import { BeamElement, Truck, TRANSPORT_CATEGORIES, TransportCategory, Plan, HANDLING_MEANS_OPTIONS, FORECAST_PRODUCT_TYPES } from '@/types/delivery';
 import { getTransportCategory, getTruckWeight, getCategoryColorClass, isNonStandard, isMultiSite, getTruckMaxLength, getTruckFactories, getTruckZones, getProductCountsByType, getFactoryColor, getEffectiveCategory } from '@/utils/transportUtils';
 import { isHoliday } from '@/utils/frenchHolidays';
 import { Button } from '@/components/ui/button';
@@ -22,8 +24,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Label } from '@/components/ui/label';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { ChevronLeft, ChevronRight, ChevronDown, GripVertical, Truck as TruckIcon, Filter, X, Trash2, MessageSquare, Search, Weight, Ruler, Factory, Package, FileText, List, ArrowRightLeft, Users, MapPin, Wrench, AlertTriangle } from 'lucide-react';
-import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, addMonths, subMonths, addWeeks, subWeeks, addDays, subDays, isSameMonth, isSameDay, isToday, getDay, addHours, getISOWeek } from 'date-fns';
+import { ChevronLeft, ChevronRight, ChevronDown, Truck as TruckIcon, Filter, X, Trash2, MessageSquare, Search, Weight, Ruler, Factory, Package, FileText, List, ArrowRightLeft, Users, MapPin, Wrench, AlertTriangle } from 'lucide-react';
+import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, addMonths, subMonths, addWeeks, subWeeks, addDays, subDays, isSameMonth, isToday, addHours, getISOWeek } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import NewTruckModal from './NewTruckModal';
 import TruckDetailModal from './TruckDetailModal';
@@ -105,7 +107,6 @@ export default function TruckCompositionTab() {
 
   // Plan filter states
   const [planFilterRepere, setPlanFilterRepere] = useState('');
-  const [planFilterFactory, setPlanFilterFactory] = useState('');
 
   // Shift dialog states
   const [showShiftDialog, setShowShiftDialog] = useState(false);
@@ -134,7 +135,7 @@ export default function TruckCompositionTab() {
     if (exclude !== 'transporter' && calendarTransporterFilter.size > 0) {
       filtered = filtered.filter(t => {
         const transporter = t.transporter?.trim() || '';
-        if (transporter === '') return calendarTransporterFilter.has('__sans_transporteur__');
+        if (transporter === '') return calendarTransporterFilter.has(NO_VALUE);
         return calendarTransporterFilter.has(transporter);
       });
     }
@@ -190,7 +191,7 @@ export default function TruckCompositionTab() {
   const truckPassesTransporterFilter = useCallback((truck: Truck): boolean => {
     if (calendarTransporterFilter.size === 0) return true;
     const transporter = truck.transporter?.trim() || '';
-    if (transporter === '') return calendarTransporterFilter.has('__sans_transporteur__');
+    if (transporter === '') return calendarTransporterFilter.has(NO_VALUE);
     return calendarTransporterFilter.has(transporter);
   }, [calendarTransporterFilter]);
 
@@ -558,7 +559,7 @@ export default function TruckCompositionTab() {
       >
         {forced && (
           <span className="absolute -top-1 -right-1 bg-white rounded-full p-0.5 shadow z-10">
-            <AlertTriangle className="h-3 w-3" style={{ color: '#f97316' }} />
+            <AlertTriangle className="h-3 w-3" style={{ color: STATUS_ORANGE }} />
           </span>
         )}
         <div className="flex items-center gap-1">
@@ -960,7 +961,7 @@ export default function TruckCompositionTab() {
                     <div className="space-y-1">
                       {truckTransporterList.hasEmpty && (
                         <label className="flex items-center gap-2 text-sm cursor-pointer hover:bg-muted/50 rounded px-1 py-0.5">
-                          <Checkbox checked={calendarTransporterFilter.has('__sans_transporteur__')} onCheckedChange={() => setCalendarTransporterFilter(prev => { const next = new Set(prev); next.has('__sans_transporteur__') ? next.delete('__sans_transporteur__') : next.add('__sans_transporteur__'); return next; })} />
+                          <Checkbox checked={calendarTransporterFilter.has(NO_VALUE)} onCheckedChange={() => setCalendarTransporterFilter(prev => { const next = new Set(prev); next.has(NO_VALUE) ? next.delete(NO_VALUE) : next.add(NO_VALUE); return next; })} />
                           <span className="text-xs italic text-muted-foreground">Sans transporteur</span>
                         </label>
                       )}
@@ -1181,7 +1182,7 @@ export default function TruckCompositionTab() {
                               className="absolute -top-2 -right-2 bg-white rounded-full p-0.5 shadow z-10"
                               title={`Catégorie forcée : ${TRANSPORT_CATEGORIES[truck.forcedCategory!].label} — Motif : ${truck.forcedCategoryReason || '—'}`}
                             >
-                              <AlertTriangle className="h-4 w-4" style={{ color: '#f97316' }} />
+                              <AlertTriangle className="h-4 w-4" style={{ color: STATUS_ORANGE }} />
                             </span>
                           )}
                           <CardContent className="pt-4 space-y-2">
@@ -1305,10 +1306,10 @@ export default function TruckCompositionTab() {
                                       <span className="text-white font-bold px-1.5 py-0.5 rounded text-[10px]" style={{ backgroundColor: getFactoryColor(f) }}>{f}</span>
                                       <span className="text-muted-foreground">:</span>
                                       <Select
-                                        value={currentMeans || '__none__'}
+                                        value={currentMeans || NO_VALUE}
                                         onValueChange={v => {
                                           const newMeans = { ...(truck.handlingMeans || {}) };
-                                          if (v === '__none__') {
+                                          if (v === NO_VALUE) {
                                             delete newMeans[f];
                                           } else {
                                             newMeans[f] = v;
@@ -1320,7 +1321,7 @@ export default function TruckCompositionTab() {
                                           <SelectValue placeholder="+ Moyen de manutention" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                          <SelectItem value="__none__">—</SelectItem>
+                                          <SelectItem value={NO_VALUE}>—</SelectItem>
                                           {HANDLING_MEANS_OPTIONS.map(opt => (
                                             <SelectItem key={opt} value={opt}>{opt}</SelectItem>
                                           ))}
@@ -1372,9 +1373,7 @@ export default function TruckCompositionTab() {
 
       {/* Recap by factory × category */}
       {trucks.length > 0 && (() => {
-        const forecastList = projectInfo.forecastedTransports || [];
         const cats: TransportCategory[] = ['standard', 'cat1', 'cat2', 'cat3'];
-        const emptyRow = (): Record<TransportCategory, number> => ({ standard: 0, cat1: 0, cat2: 0, cat3: 0 });
 
         // Prévu et réel : règle commune (lignes d'une même usine ou d'un même produit additionnées)
         const forecastByUsine = new Map(Object.entries(forecastResult.recap.forecastByUsine));
@@ -1386,7 +1385,6 @@ export default function TruckCompositionTab() {
         let getReal: (key: string, cat: TransportCategory) => number;
         let getRealTotal: (key: string) => number;
         let getForecast: (key: string, cat: TransportCategory) => number;
-        let leftHeaderLabel: string;
 
         if (recapPivotMode === 'usine') {
           const allFactoriesSet = new Set<string>(recapData.factories);
@@ -1395,7 +1393,6 @@ export default function TruckCompositionTab() {
           getReal = (k, cat) => recapData.data[k]?.[cat] || 0;
           getRealTotal = (k) => recapData.data[k]?.total || 0;
           getForecast = (k, cat) => forecastByUsine.get(k)?.[cat] || 0;
-          leftHeaderLabel = 'Usine';
         } else {
           const allKeys = new Set<string>();
           Object.keys(realByProduct).forEach(k => { if (k !== '—') allKeys.add(k); });
@@ -1405,7 +1402,6 @@ export default function TruckCompositionTab() {
           getReal = (k, cat) => realByProduct[k]?.[cat] || 0;
           getRealTotal = (k) => realByProduct[k]?.total || 0;
           getForecast = (k, cat) => forecastByProduct.get(k)?.[cat] || 0;
-          leftHeaderLabel = 'Type de produit';
         }
 
         // % de planification : règle commune
@@ -1421,9 +1417,9 @@ export default function TruckCompositionTab() {
           const delta = forecast - real;
           let label = '';
           let color = '';
-          if (delta === 0) { label = '(=)'; color = '#16a34a'; }
-          else if (delta > 0) { label = `(-${delta})`; color = '#16a34a'; }
-          else { label = `(+${-delta})`; color = '#dc2626'; }
+          if (delta === 0) { label = '(=)'; color = STATUS_GREEN; }
+          else if (delta > 0) { label = `(-${delta})`; color = STATUS_GREEN; }
+          else { label = `(+${-delta})`; color = STATUS_RED; }
           return (
             <span>
               {real}{' '}
@@ -1448,12 +1444,12 @@ export default function TruckCompositionTab() {
               {(planningPct < 100 || !projectInfo.databaseComplete) && (
                 <div className="mb-2">
                   {planningPct < 100 && (
-                    <p className="text-xs italic" style={{ color: '#f97316' }}>
+                    <p className="text-xs italic" style={{ color: STATUS_ORANGE }}>
                       ⚠️ Planification incomplète ({planningPct}%) — Le comparatif prévisionnel est partiel
                     </p>
                   )}
                   {!projectInfo.databaseComplete && (
-                    <p className="text-xs italic" style={{ color: '#f97316' }}>
+                    <p className="text-xs italic" style={{ color: STATUS_ORANGE }}>
                       ⚠️ BDD incomplète — Le comparatif prévisionnel est partiel
                     </p>
                   )}

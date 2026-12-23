@@ -1,13 +1,12 @@
+import { BRAND_LIGHT_BLUE, BRAND_NAVY, WHITE, rgbColor } from './colors';
+import { NO_VALUE, NO_TEAM_LABEL } from '@/utils/constants';
 import { getHeaderLines } from '@/utils/supplyOnly';
 import { parseLocalDate, formatDateFR, formatDateLongFR } from './dates';
 import { buildFileName, chantierFileLabel } from '@/utils/fileNames';
 import jsPDF from 'jspdf';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
-import { getProjectInfoDisplayCDT } from '@/utils/supplyOnly';
 import { BeamElement, TransportCategory, TRANSPORT_CATEGORIES, ProjectInfo } from '@/types/delivery';
-import { getTransportCategory, getTruckWeight, getTruckMaxLength, getTruckFactories, getTruckZones, getFactoryColor, getEffectiveCategory } from '@/utils/transportUtils';
-import { format, startOfWeek, endOfWeek } from 'date-fns';
-import { fr } from 'date-fns/locale';
+import { getTruckWeight, getTruckMaxLength, getTruckFactories, getTruckZones, getFactoryColor, getEffectiveCategory } from '@/utils/transportUtils';
 
 interface TruckData {
   id: string;
@@ -32,11 +31,6 @@ interface PdfContext {
   logoData: string | null;
 }
 
-function hexToRgb(hex: string): [number, number, number] {
-  const h = hex.replace('#', '');
-  return [parseInt(h.substring(0, 2), 16), parseInt(h.substring(2, 4), 16), parseInt(h.substring(4, 6), 16)];
-}
-
 function ensureSpace(ctx: PdfContext, needed: number): void {
   if (ctx.y + needed > ctx.pageHeight - ctx.margin) {
     ctx.pdf.addPage();
@@ -46,17 +40,17 @@ function ensureSpace(ctx: PdfContext, needed: number): void {
 
 function drawRoundedRect(pdf: jsPDF, x: number, y: number, w: number, h: number, r: number, fillColor?: string, strokeColor?: string) {
   if (fillColor) {
-    pdf.setFillColor(...hexToRgb(fillColor));
+    pdf.setFillColor(...rgbColor(fillColor));
   }
   if (strokeColor) {
-    pdf.setDrawColor(...hexToRgb(strokeColor));
+    pdf.setDrawColor(...rgbColor(strokeColor));
     pdf.setLineWidth(0.3);
   }
   const mode = fillColor && strokeColor ? 'FD' : fillColor ? 'F' : 'S';
   pdf.roundedRect(x, y, w, h, r, r, mode);
 }
 
-function drawBadge(ctx: PdfContext, x: number, y: number, text: string, bg: string, textColor: string = '#ffffff', fontSize: number = 7): { w: number; h: number } {
+function drawBadge(ctx: PdfContext, x: number, y: number, text: string, bg: string, textColor: string = WHITE, fontSize: number = 7): { w: number; h: number } {
   const { pdf } = ctx;
   pdf.setFontSize(fontSize);
   pdf.setFont('helvetica', 'bold');
@@ -66,7 +60,7 @@ function drawBadge(ctx: PdfContext, x: number, y: number, text: string, bg: stri
   const w = tw + padX * 2;
   const h = fontSize * 0.4 + padY * 2;
   drawRoundedRect(pdf, x, y, w, h, 1.5, bg);
-  pdf.setTextColor(...hexToRgb(textColor));
+  pdf.setTextColor(...rgbColor(textColor));
   pdf.text(text, x + padX, y + padY + fontSize * 0.3);
   return { w, h };
 }
@@ -84,7 +78,7 @@ function groupByType(els: BeamElement[]): Record<string, BeamElement[]> {
   return groups;
 }
 
-function drawHeader(ctx: PdfContext, projectInfo: ProjectInfo, weekNumber: number, weekLabel: string, teamLabel?: string) {
+function drawHeader(ctx: PdfContext, projectInfo: ProjectInfo, weekNumber: number, teamLabel?: string) {
   const { pdf, margin, usableWidth } = ctx;
 
   if (ctx.logoData) {
@@ -95,7 +89,7 @@ function drawHeader(ctx: PdfContext, projectInfo: ProjectInfo, weekNumber: numbe
 
   pdf.setFontSize(12);
   pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(30, 58, 95);
+  pdf.setTextColor(...rgbColor(BRAND_NAVY));
   const baseTitle = projectInfo.siteName
     ? `${projectInfo.siteName} — RECTOR – Semaine ${weekNumber}`
     : `RECTOR – Semaine ${weekNumber}`;
@@ -134,7 +128,7 @@ function drawHeader(ctx: PdfContext, projectInfo: ProjectInfo, weekNumber: numbe
 
   ctx.y += 6;
 
-  pdf.setDrawColor(30, 58, 95);
+  pdf.setDrawColor(...rgbColor(BRAND_NAVY));
   pdf.setLineWidth(0.4);
   pdf.line(margin, ctx.y, margin + usableWidth, ctx.y);
   ctx.y += 2;
@@ -143,7 +137,7 @@ function drawHeader(ctx: PdfContext, projectInfo: ProjectInfo, weekNumber: numbe
 function drawDayHeader(ctx: PdfContext, date: string, truckCount: number) {
   ensureSpace(ctx, 8);
   const { pdf, margin, usableWidth } = ctx;
-  drawRoundedRect(pdf, margin, ctx.y, usableWidth, 6, 1, '#1e3a5f');
+  drawRoundedRect(pdf, margin, ctx.y, usableWidth, 6, 1, BRAND_NAVY);
   pdf.setFontSize(8);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(255, 255, 255);
@@ -174,10 +168,10 @@ function drawSummary(
   ensureSpace(ctx, totalH);
   const { pdf, margin, usableWidth } = ctx;
 
-  drawRoundedRect(pdf, margin, ctx.y, usableWidth, totalH, 2, '#ffffff', '#e2e8f0');
+  drawRoundedRect(pdf, margin, ctx.y, usableWidth, totalH, 2, WHITE, '#e2e8f0');
   pdf.setFontSize(9);
   pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(30, 58, 95);
+  pdf.setTextColor(...rgbColor(BRAND_NAVY));
   pdf.text(`Récapitulatif semaine ${weekNumber}`, margin + 4, ctx.y + 5);
 
   const colW = (usableWidth - 8) / 5;
@@ -261,7 +255,7 @@ export interface WeekExportData {
   teamLabel?: string;
 }
 
-function estimateTruckHeight(els: BeamElement[], hasComment: boolean, columnWidth: number, hasTransporter: boolean = false, handlingMeans?: Record<string, string>): number {
+function estimateTruckHeight(els: BeamElement[], hasComment: boolean, columnWidth: number, handlingMeans?: Record<string, string>): number {
   const grouped = groupByType(els);
   let repereLineCount = 0;
   const availW = columnWidth - 5;
@@ -285,27 +279,27 @@ function drawTruckCard(ctx: PdfContext, truck: TruckData, els: BeamElement[], co
   const zones = getTruckZones(els);
   const borderColor = getCatBorderColor(cat);
 
-  const cardHeight = estimateTruckHeight(els, !!truck.comment?.trim(), columnWidth, !!truck.transporter?.trim(), truck.handlingMeans);
+  const cardHeight = estimateTruckHeight(els, !!truck.comment?.trim(), columnWidth, truck.handlingMeans);
 
   const cardX = startX;
   const cardW = columnWidth;
   const cardY = startY;
   const borderW = 1;
 
-  drawRoundedRect(pdf, cardX, cardY, cardW, cardHeight, 1.5, '#ffffff', '#d1d5db');
-  pdf.setFillColor(...hexToRgb(borderColor));
+  drawRoundedRect(pdf, cardX, cardY, cardW, cardHeight, 1.5, WHITE, '#d1d5db');
+  pdf.setFillColor(...rgbColor(borderColor));
   pdf.rect(cardX, cardY + 0.8, borderW, cardHeight - 1.6, 'F');
 
   let x = cardX + borderW + 2;
   let y = cardY + 1.5;
 
-  const numBadge = drawBadge(ctx, x, y, `${truck.number} — ${truck.time}`, '#1e3a5f', '#ffffff', 7);
+  const numBadge = drawBadge(ctx, x, y, `${truck.number} — ${truck.time}`, BRAND_NAVY, WHITE, 7);
   x += numBadge.w + 2;
-  const catBadge = drawBadge(ctx, x, y, catInfo.label, borderColor, '#ffffff', 5.5);
+  const catBadge = drawBadge(ctx, x, y, catInfo.label, borderColor, WHITE, 5.5);
   x += catBadge.w + 2;
   factories.forEach(f => {
     if (x + 10 > cardX + cardW - 2) { x = cardX + borderW + 2; y += numBadge.h + 0.5; }
-    const fb = drawBadge(ctx, x, y, f, getFactoryColor(f), '#ffffff', 5.5);
+    const fb = drawBadge(ctx, x, y, f, getFactoryColor(f), WHITE, 5.5);
     x += fb.w + 1.5;
   });
   if (zones.length > 0) {
@@ -374,22 +368,22 @@ function drawTruckCard(ctx: PdfContext, truck: TruckData, els: BeamElement[], co
     x = cardX + borderW + 2;
     pdf.setFontSize(5);
     pdf.setFont('helvetica', 'bold');
-    pdf.setTextColor(30, 58, 95);
+    pdf.setTextColor(...rgbColor(BRAND_NAVY));
     pdf.text(`${type}:`, x, y + 3);
     x += pdf.getTextWidth(`${type}:`) + 1.5;
 
     pdf.setFont('helvetica', 'normal');
-    pdf.setTextColor(30, 58, 95);
+    pdf.setTextColor(...rgbColor(BRAND_NAVY));
     typeEls.forEach(el => {
       const rw = pdf.getTextWidth(el.repere);
       if (x + rw + 3 > cardX + cardW - 2) {
         x = cardX + borderW + 2;
         y += 3.5;
       }
-      drawRoundedRect(pdf, x, y + 0.5, rw + 2, 3, 0.8, '#dbeafe');
+      drawRoundedRect(pdf, x, y + 0.5, rw + 2, 3, 0.8, BRAND_LIGHT_BLUE);
       pdf.setFontSize(5);
       pdf.setFont('helvetica', 'normal');
-      pdf.setTextColor(30, 58, 95);
+      pdf.setTextColor(...rgbColor(BRAND_NAVY));
       pdf.text(el.repere, x + 1, y + 2.8);
       x += rw + 3;
     });
@@ -405,7 +399,7 @@ function drawTruckCard(ctx: PdfContext, truck: TruckData, els: BeamElement[], co
         x = cardX + borderW + 2;
         pdf.setFontSize(5.5);
         pdf.setFont('helvetica', 'bold');
-        pdf.setTextColor(...hexToRgb(getFactoryColor(f)));
+        pdf.setTextColor(...rgbColor(getFactoryColor(f)));
         pdf.text(`${f} :`, x, y + 2.5);
         x += pdf.getTextWidth(`${f} :`) + 1.5;
         pdf.setFont('helvetica', 'normal');
@@ -441,7 +435,7 @@ function drawDayBannerRecall(ctx: PdfContext, dayLabel: string) {
   drawRoundedRect(pdf, margin, ctx.y, usableWidth, 6, 1, '#e5e7eb');
   pdf.setFontSize(8);
   pdf.setFont('helvetica', 'italic');
-  pdf.setTextColor(...hexToRgb('#6b7280'));
+  pdf.setTextColor(...rgbColor('#6b7280'));
   pdf.text(`${dayLabel} — Rappel`, margin + 3, ctx.y + 4.2);
   ctx.y += 7.5;
 }
@@ -463,7 +457,7 @@ function drawDayTrucks3Columns(
   lines.forEach(line => {
     const rowHeight = Math.max(...line.map(truck => {
       const els = getTruckElements(truck.id);
-      return estimateTruckHeight(els, !!truck.comment?.trim(), colW, !!truck.transporter?.trim(), truck.handlingMeans);
+      return estimateTruckHeight(els, !!truck.comment?.trim(), colW, truck.handlingMeans);
     })) + 1;
 
     if (ctx.y + rowHeight > ctx.pageHeight - ctx.margin) {
@@ -505,7 +499,7 @@ function renderWeekBlock(
   cumByType?: Record<string, number>,
   totByType?: Record<string, number>,
 ) {
-  drawHeader(ctx, projectInfo, weekNumber, `Semaine ${weekNumber}`, teamLabel);
+  drawHeader(ctx, projectInfo, weekNumber, teamLabel);
 
   const grouped = new Map<string, TruckData[]>();
   weekTrucks.forEach(t => {
@@ -522,7 +516,7 @@ function renderWeekBlock(
     const firstLine = dayTrucks.slice(0, 3);
     const firstRowHeight = Math.max(...firstLine.map(t => {
       const els = getTruckElements(t.id);
-      return estimateTruckHeight(els, !!t.comment?.trim(), colW, !!t.transporter?.trim(), t.handlingMeans);
+      return estimateTruckHeight(els, !!t.comment?.trim(), colW, t.handlingMeans);
     })) + 1;
     const dayBannerHeight = 7.5;
     if (ctx.y + dayBannerHeight + firstRowHeight > ctx.pageHeight - ctx.margin) {
@@ -549,7 +543,7 @@ function getDistinctTeamsForWeek(
   });
   // Order by teams[] order
   const ordered = teams.filter(t => present.has(t.id)).map(t => ({ id: t.id, name: t.name }));
-  if (hasUnassigned) ordered.push({ id: '__none__', name: 'Sans équipe' });
+  if (hasUnassigned) ordered.push({ id: NO_VALUE, name: NO_TEAM_LABEL });
   return ordered;
 }
 
@@ -693,7 +687,7 @@ export async function exportAllWeeksPdf(
         blockIdx++;
       } else {
         teamsThisWeek.forEach(team => {
-          const teamTrucks = weekTrucks.filter(t => (team.id === '__none__' ? !t.teamId : t.teamId === team.id));
+          const teamTrucks = weekTrucks.filter(t => (team.id === NO_VALUE ? !t.teamId : t.teamId === team.id));
           if (teamTrucks.length === 0) return;
           if (blockIdx > 0) { ctx.pdf.addPage(); ctx.y = ctx.margin; }
           renderWeekBlock(ctx, teamTrucks, w.weekNumber, projectInfo, totalSiteWeight, cumulativeWeight, getTruckElements, team.name, cumByType, totByTypeOpt);

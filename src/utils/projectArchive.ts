@@ -5,10 +5,11 @@ import { getDefaultAdv } from '@/utils/adv';
 import { remapTrackingRows } from '@/utils/cautionTracking';
 import { buildFileName, chantierFileLabel, reimportFileName } from '@/utils/fileNames';
 import { saveAs } from 'file-saver';
-import * as XLSX from 'xlsx';
-import { format } from 'date-fns';
+import XLSX from 'xlsx-js-style';
+import { fetchAllRows } from './fetchAll';
+import { elementFromRow, projectInfoFromRow, truckFromRow } from './rowMappers';
 import { supabase } from '@/integrations/supabase/client';
-import { BeamElement, ProjectInfo, Truck, Team, TRANSPORT_CATEGORIES } from '@/types/delivery';
+import { BeamElement, Truck, Team, TRANSPORT_CATEGORIES } from '@/types/delivery';
 import { getEffectiveCategory } from '@/utils/transportUtils';
 import { exportAllWeeksPdf } from '@/utils/pdfExportUtils';
 import { exportWeeklyExcelStyled } from '@/utils/weeklyExcelExport';
@@ -35,21 +36,9 @@ export interface ProjectBundle {
   adv_caution_tracking?: any[];
 }
 
-async function fetchAll(table: string, projectId: string, orderCol = 'id'): Promise<any[]> {
-  const PAGE = 1000;
-  let all: any[] = [];
-  let page = 0;
-  for (;;) {
-    const { data, error } = await sb.from(table).select('*').eq('project_id', projectId)
-      .order(orderCol, { ascending: true })
-      .range(page * PAGE, (page + 1) * PAGE - 1);
-    if (error) throw error;
-    if (!data || data.length === 0) break;
-    all = all.concat(data);
-    if (data.length < PAGE) break;
-    page++;
-  }
-  return all;
+/** Toutes les lignes d'une table pour un chantier (lecture paginée commune, triée par identifiant). */
+function fetchAll(table: string, projectId: string): Promise<any[]> {
+  return fetchAllRows(table, '*', { filter: q => q.eq('project_id', projectId) });
 }
 
 export async function fetchProjectBundle(projectId: string): Promise<ProjectBundle> {
@@ -75,41 +64,6 @@ export async function fetchProjectBundle(projectId: string): Promise<ProjectBund
     exportedAt: new Date().toISOString(),
     project, teams, beam_elements, trucks, plans, forecast_weeks, forecast_slots,
     forecast_history, adv_status, adv_cautions_custom, adv_relances, adv_historique, adv_caution_tracking,
-  };
-}
-
-function toProjectInfo(p: any): ProjectInfo {
-  return {
-    otpNumber: p.otp_number || '', siteName: p.site_name || '', clientName: p.client_name || '',
-    siteAddress: p.site_address || '', conductor: p.conductor || '', subcontractor: p.subcontractor || '',
-    contactName: p.contact_name || '', contactPhone: p.contact_phone || '',
-    businessManager: p.business_manager || '',
-    designManager: p.design_manager ?? null,
-    showSaturdays: !!p.show_saturdays, showSundays: !!p.show_sundays,
-    databaseComplete: !!p.database_complete, databaseComment: p.database_comment || '',
-    supplyOnly: !!p.supply_only,
-    forecastedTransports: p.forecasted_transports || [],
-    forecastPeriodStart: p.forecast_period_start ?? null,
-    forecastPeriodEnd: p.forecast_period_end ?? null,
-  };
-}
-
-function toElement(e: any): BeamElement {
-  return {
-    id: e.id, repere: e.repere || '', zone: e.zone || '', productType: e.product_type || '',
-    section: e.section || '', length: Number(e.length) || 0, weight: Number(e.weight) || 0,
-    factory: e.factory || '',
-  };
-}
-
-function toTruck(t: any): Truck {
-  return {
-    id: t.id, number: t.number || '', date: t.date || '', time: t.time || '',
-    elementIds: (t.element_ids as string[]) || [], comment: t.comment || '',
-    teamId: t.team_id || undefined, transporter: t.transporter || undefined,
-    handlingMeans: (t.handling_means as Record<string, string>) || {},
-    forcedCategory: t.forced_category || undefined,
-    forcedCategoryReason: t.forced_category_reason || undefined,
   };
 }
 
@@ -175,9 +129,9 @@ export function summarizeBundle(b: ProjectBundle): ArchiveContentSummary {
 /** Build and download a full ZIP archive of a project. */
 export async function exportProjectArchiveZip(projectId: string): Promise<void> {
   const bundle = await fetchProjectBundle(projectId);
-  const projectInfo = toProjectInfo(bundle.project);
-  const elements = bundle.beam_elements.map(toElement);
-  const trucks = bundle.trucks.map(toTruck);
+  const projectInfo = projectInfoFromRow(bundle.project);
+  const elements = bundle.beam_elements.map(elementFromRow);
+  const trucks = bundle.trucks.map(truckFromRow);
   const teams: Team[] = bundle.teams
     .map(t => ({ id: t.id, projectId: t.project_id, name: t.name, sortOrder: t.sort_order }))
     .sort((a, b) => a.sortOrder - b.sortOrder);
@@ -240,54 +194,6 @@ export interface BackupIndex {
   active_projects: number;
   archived_projects: number;
   projects: BackupIndexEntry[];
-}
-
-/** Build and download a global backup ZIP containing one reimport JSON per project. */
-export async function exportGlobalBackupZip(
-  onProgress?: (done: number, total: number) => void,
-): Promise<BackupIndex> {
-  const { data: rows, error } = await sb.from('projects')
-    .select('id, site_name, otp_number, archived')
-    .order('site_name', { ascending: true });
-  if (error) throw error;
-  const list = (rows || []) as any[];
-
-  const zip = new JSZip();
-  const index: BackupIndex = {
-    version: '1.0',
-    backup_date: new Date().toISOString(),
-    total_projects: list.length,
-    active_projects: list.filter(p => !p.archived).length,
-    archived_projects: list.filter(p => p.archived).length,
-    projects: [],
-  };
-  const used = new Set<string>();
-
-  for (let i = 0; i < list.length; i++) {
-    const p = list[i];
-    const bundle = await fetchProjectBundle(p.id);
-    let fileName = reimportFileName(p.site_name || p.otp_number || 'chantier');
-    if (used.has(fileName)) {
-      let n = 2;
-      while (used.has(fileName.replace(/\.json$/, `_${n}.json`))) n++;
-      fileName = fileName.replace(/\.json$/, `_${n}.json`);
-    }
-    used.add(fileName);
-    zip.file(fileName, JSON.stringify(bundle, null, 2));
-    index.projects.push({
-      otp: p.otp_number || '',
-      name: p.site_name || '',
-      file: fileName,
-      archived: !!p.archived,
-    });
-    onProgress?.(i + 1, list.length);
-  }
-
-  zip.file('index.json', JSON.stringify(index, null, 2));
-  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-  // Les sauvegardes gardent une date AAAA-MM-JJ pour être triées chronologiquement.
-  saveAs(blob, buildFileName({ type: 'sauvegarde_RCO', date: new Date(), dateStyle: 'sauvegarde', extension: 'zip' }));
-  return index;
 }
 
 export interface GlobalBackupFile {

@@ -1,8 +1,9 @@
+import { STATUS_ORANGE } from '@/utils/colors';
 import { parseLocalDate, toLocalISODate, formatDateFR, formatDayMonthFR, formatMonthFR } from '@/utils/dates';
 import { visibleWeekDays, isNonWorkingDay as isNonWorkingDayRule } from '@/utils/workingDays';
-import React, { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { Truck } from '@/types/delivery';
-import { getTransportCategory, getCategoryColorClass, getProductCountsByType, getTruckFactories, getEffectiveCategory } from '@/utils/transportUtils';
+import { getCategoryColorClass, getProductCountsByType, getTruckFactories, getEffectiveCategory } from '@/utils/transportUtils';
 import { isHoliday } from '@/utils/frenchHolidays';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { ChevronLeft, ChevronRight, AlertTriangle } from 'lucide-react';
-import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, addMonths, subMonths, addWeeks, subWeeks, isSameMonth, isSameDay, isToday, getDay, getISOWeek } from 'date-fns';
+import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, addMonths, subMonths, addWeeks, subWeeks, isSameMonth, isToday, getISOWeek } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { BeamElement } from '@/types/delivery';
@@ -165,7 +166,7 @@ export default function ShiftCalendarDialog({
         title={forced ? `Catégorie forcée — Motif : ${truck.forcedCategoryReason || '—'}` : undefined}
         className={`w-full text-left text-[8px] leading-tight px-1 py-0.5 rounded ${colorClass} transition-all relative ${isSelected ? 'ring-2 ring-primary ring-offset-1' : 'opacity-70 hover:opacity-100'}`}
       >
-        {forced && <span className="absolute -top-1 -right-1 bg-white rounded-full"><AlertTriangle className="h-2.5 w-2.5" style={{ color: '#f97316' }} /></span>}
+        {forced && <span className="absolute -top-1 -right-1 bg-white rounded-full"><AlertTriangle className="h-2.5 w-2.5" style={{ color: STATUS_ORANGE }} /></span>}
         <div className="font-medium">N°{truck.number} | {truck.time}</div>
         {els.length > 0 && (
           <>
@@ -189,7 +190,7 @@ export default function ShiftCalendarDialog({
         title={forced ? `Catégorie forcée — Motif : ${truck.forcedCategoryReason || '—'}` : undefined}
         className={`w-full text-left text-[9px] leading-tight px-1.5 py-1 rounded ${colorClass} transition-all relative ${isSelected ? 'ring-2 ring-primary ring-offset-1' : 'opacity-70 hover:opacity-100'}`}
       >
-        {forced && <span className="absolute -top-1 -right-1 bg-white rounded-full"><AlertTriangle className="h-3 w-3" style={{ color: '#f97316' }} /></span>}
+        {forced && <span className="absolute -top-1 -right-1 bg-white rounded-full"><AlertTriangle className="h-3 w-3" style={{ color: STATUS_ORANGE }} /></span>}
         <div className="font-medium">N°{truck.number} | {truck.time}</div>
         {els.length > 0 && (
           <>

@@ -1,3 +1,4 @@
+import { NO_VALUE, NO_TEAM_LABEL } from '@/utils/constants';
 import { getHeaderLines } from '@/utils/supplyOnly';
 import { parseLocalDate } from '@/utils/dates';
 import { useMemo, useState } from 'react';
@@ -15,12 +16,10 @@ import TruckCompositionTab from '@/components/delivery/TruckCompositionTab';
 import WeeklyPlanningTab from '@/components/delivery/WeeklyPlanningTab';
 import AdvTab from '@/components/delivery/AdvTab';
 import { Truck as TruckIcon, ClipboardList, Database, Calendar, FileSpreadsheet, Home, BarChart3, ClipboardCheck } from 'lucide-react';
-import { format } from 'date-fns';
 import { exportAllWeeksPdf } from '@/utils/pdfExportUtils';
 import ExportWeeksModal from '@/components/delivery/ExportWeeksModal';
 import { getPlanningProgress } from '@/utils/projectMetrics';
 import { exportWeeklyExcelStyled } from '@/utils/weeklyExcelExport';
-import { getProjectInfoDisplayCDT } from '@/utils/supplyOnly';
 
 export default function DeliveryApp() {
   const { trucks, projectInfo, elements, getTruckElements, teams, projectId } = useDelivery();
@@ -70,7 +69,7 @@ export default function DeliveryApp() {
         return wn === w.weekNumber && y === w.year && !t.teamId;
       });
       if (hasUnassigned) {
-        result.push({ ...w, teamId: '__none__', teamName: 'Sans équipe' });
+        result.push({ ...w, teamId: NO_VALUE, teamName: NO_TEAM_LABEL });
       }
     });
     return result;
@@ -187,7 +186,7 @@ export default function DeliveryApp() {
 
           {hasMultipleTeams && weeklyTeamTabs.map(w => (
             <TabsContent key={`${w.year}-${w.weekNumber}-${w.teamId}`} value={`week-${w.year}-${w.weekNumber}-${w.teamId}`}>
-              <WeeklyPlanningTab weekNumber={w.weekNumber} year={w.year} teamId={w.teamId === '__none__' ? undefined : w.teamId} />
+              <WeeklyPlanningTab weekNumber={w.weekNumber} year={w.year} teamId={w.teamId === NO_VALUE ? undefined : w.teamId} />
             </TabsContent>
           ))}
         </Tabs>

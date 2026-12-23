@@ -8,20 +8,6 @@ interface PresenceUser {
   joinedAt: string;
 }
 
-function formatUserName(email: string): string {
-  const localPart = email.split('@')[0];
-  const parts = localPart.split('.');
-  return parts
-    .map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-    .join(' ');
-}
-
-function getDisplayName(user: { email?: string | null } | null): string {
-  if (!user) return 'Anonyme';
-  if (user.email) return formatUserName(user.email);
-  return 'Anonyme';
-}
-
 function getVisitorId(): string {
   let id = sessionStorage.getItem('presence_visitor_id');
   if (!id) {

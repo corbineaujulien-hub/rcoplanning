@@ -1,14 +1,12 @@
 import { replaceRelances } from '@/utils/advRelances';
-import { toLocalISODate } from '@/utils/dates';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import {
   AdvStatus, AdvCautionCustom, AdvRelance, AdvHistorique,
-  AdvDemarcheKey, getDefaultAdv, findRelanceRules, DEMARCHE_LABELS,
+  AdvDemarcheKey, getDefaultAdv, DEMARCHE_LABELS, ADV_STATUS,
 } from '@/utils/adv';
-import { format } from 'date-fns';
-import { fetchPaginated } from '@/utils/cautionTracking';
+import { fetchAllRows } from '@/utils/fetchAll';
 import { updateCautionStatus } from '@/utils/cautionStatus';
 import { toast } from 'sonner';
 import { subscribeAdvChanged } from '@/utils/advSync';
@@ -36,16 +34,17 @@ export function useAdv(projectId: string, supplyOnly: boolean, startDate: Date |
         const { data: inserted } = await sb.from('adv_status').insert({ project_id: projectId, ...defaults }).select('*').single();
         row = inserted;
       }
+      const byProject = (q: any) => q.eq('project_id', projectId);
       const [c, r, h] = await Promise.all([
-        fetchPaginated(() => sb.from('adv_cautions_custom').select('id, project_id, nom, statut').eq('project_id', projectId).order('created_at').order('id')),
-        fetchPaginated(() => sb.from('adv_relances').select('id, project_id, demarche, source_id, type, echeance, statut').eq('project_id', projectId).order('echeance').order('id')),
-        fetchPaginated(() => sb.from('adv_historique').select('id, project_id, date, description, user_email').eq('project_id', projectId).order('date', { ascending: false }).order('id')),
+        fetchAllRows<AdvCautionCustom>('adv_cautions_custom', 'id, project_id, nom, statut', { filter: byProject, orderBy: [{ column: 'created_at' }] }),
+        fetchAllRows<AdvRelance>('adv_relances', 'id, project_id, demarche, source_id, type, echeance, statut', { filter: byProject, orderBy: [{ column: 'echeance' }] }),
+        fetchAllRows<AdvHistorique>('adv_historique', 'id, project_id, date, description, user_email', { filter: byProject, orderBy: [{ column: 'date', ascending: false }] }),
       ]);
       if (cancelled) return;
       setAdv(row as AdvStatus);
-      setCautions((c || []) as AdvCautionCustom[]);
-      setRelances((r || []) as AdvRelance[]);
-      setHistorique((h || []) as AdvHistorique[]);
+      setCautions(c);
+      setRelances(r);
+      setHistorique(h);
       setLoading(false);
     })();
     return () => { cancelled = true; };
@@ -120,7 +119,7 @@ export function useAdv(projectId: string, supplyOnly: boolean, startDate: Date |
 
   const addCaution = useCallback(async () => {
     const { data } = await sb.from('adv_cautions_custom').insert({
-      project_id: projectId, nom: 'Nouvelle caution', statut: 'À demander',
+      project_id: projectId, nom: 'Nouvelle caution', statut: ADV_STATUS.A_DEMANDER,
     }).select('*').single();
     if (data) {
       setCautions(prev => prev.some(x => x.id === data.id) ? prev : [...prev, data]);

@@ -1,10 +1,10 @@
+import { BRAND_LIGHT_BLUE, BRAND_NAVY, STATUS_RED, WHITE, excelColor } from './colors';
+import { NO_TEAM_LABEL } from '@/utils/constants';
 import { getHeaderLines } from './supplyOnly';
 import { parseLocalDate, formatDateLongFR } from './dates';
 import { buildFileName, chantierFileLabel } from './fileNames';
 import XLSXStyle from 'xlsx-js-style';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
-import { getProjectInfoDisplayCDT } from './supplyOnly';
-import { format } from 'date-fns';
 import { BeamElement, ProjectInfo, Team, Truck, TRANSPORT_CATEGORIES } from '@/types/delivery';
 import {
   getEffectiveCategory,
@@ -16,9 +16,9 @@ import {
 } from './transportUtils';
 
 const THIN_BORDER_COLOR = 'D1D5DB';
-const HEADER_FILL = '1E3A5F';
-const HEADER_TEXT = 'FFFFFF';
-const DAY_FILL = 'DBEAFE';
+const HEADER_FILL = excelColor(BRAND_NAVY);
+const HEADER_TEXT = excelColor(WHITE);
+const DAY_FILL = excelColor(BRAND_LIGHT_BLUE);
 const ZONE_FILL = 'F9FAFB';
 const ALT_FILL = 'F9FAFB';
 const TOTAL_FILL = 'E5E7EB';
@@ -67,7 +67,7 @@ function buildSheet({ trucks, weekNumber, projectInfo, teamLabel, getTruckElemen
   aoa.push([title, ...Array(nCols - 1).fill('')]);
   merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: nCols - 1 } });
   setStyle(0, 0, {
-    font: { bold: true, sz: 14, color: { rgb: '1E3A5F' } },
+    font: { bold: true, sz: 14, color: { rgb: HEADER_FILL } },
     alignment: { horizontal: 'center', vertical: 'center' },
   });
 
@@ -128,7 +128,7 @@ function buildSheet({ trucks, weekNumber, projectInfo, teamLabel, getTruckElemen
     aoa.push(row);
     for (let c = 0; c < nCols; c++) {
       setStyle(r, c, {
-        font: { bold: true, sz: 11, color: { rgb: '1E3A5F' } },
+        font: { bold: true, sz: 11, color: { rgb: HEADER_FILL } },
         fill: { patternType: 'solid', fgColor: { rgb: DAY_FILL } },
         alignment: { horizontal: c === 0 ? 'left' : 'center', vertical: 'center' },
         border: thinBorder,
@@ -163,7 +163,7 @@ function buildSheet({ trucks, weekNumber, projectInfo, teamLabel, getTruckElemen
         merges.push({ s: { r, c: 0 }, e: { r, c: nCols - 1 } });
         for (let c = 0; c < nCols; c++) {
           setStyle(r, c, {
-            font: { italic: true, sz: 10, bold: true, color: { rgb: 'DC2626' } },
+            font: { italic: true, sz: 10, bold: true, color: { rgb: excelColor(STATUS_RED) } },
             fill: { patternType: 'solid', fgColor: { rgb: ZONE_FILL } },
             alignment: { horizontal: 'center', vertical: 'center' },
             border: thinBorder,
@@ -190,7 +190,7 @@ function buildSheet({ trucks, weekNumber, projectInfo, teamLabel, getTruckElemen
         const isLen = cols[c] === 'Longueur max (ml)';
         const isComment = cols[c] === 'Commentaires';
         setStyle(r, c, {
-          font: { sz: 10, ...(isComment && comment ? { color: { rgb: 'DC2626' } } : {}) },
+          font: { sz: 10, ...(isComment && comment ? { color: { rgb: excelColor(STATUS_RED) } } : {}) },
           fill: { patternType: 'solid', fgColor: { rgb: rowFill } },
           alignment: {
             horizontal: c === cols.indexOf('Zone + Repères des produits') || c === cols.indexOf('Commentaires') ? 'left' : 'center',
@@ -235,7 +235,7 @@ function buildSheet({ trucks, weekNumber, projectInfo, teamLabel, getTruckElemen
       alignment: { horizontal: isZoneCol ? 'left' : 'center', vertical: 'center', wrapText: true },
       border: {
         ...thinBorder,
-        top: { style: 'medium', color: { rgb: '1E3A5F' } },
+        top: { style: 'medium', color: { rgb: HEADER_FILL } },
       },
       ...(cols[c] === 'Poids (To)' ? { numFmt: '0.00 " To"' } : {}),
     });
@@ -299,7 +299,7 @@ export interface ExportWeeklyArgs {
 }
 
 export function exportWeeklyExcelStyled(args: ExportWeeklyArgs): Blob | void {
-  const { selectedWeeks, allowedTrucks, getTruckElements, projectInfo, teams, filenameSuffix = '', teamLabelForFilename, mode } = args;
+  const { selectedWeeks, allowedTrucks, getTruckElements, projectInfo, teams, filenameSuffix = '', teamLabelForFilename } = args;
 
 
   const hasMultipleTeams = teams.length > 1;
@@ -328,7 +328,7 @@ export function exportWeeklyExcelStyled(args: ExportWeeklyArgs): Blob | void {
         if (ts.length) buckets.push({ id: t.id, name: t.name, trucks: ts });
       });
       const unassigned = weekTrucks.filter(tr => !tr.teamId);
-      if (unassigned.length) buckets.push({ id: null, name: 'Sans équipe', trucks: unassigned });
+      if (unassigned.length) buckets.push({ id: null, name: NO_TEAM_LABEL, trucks: unassigned });
 
       buckets.forEach(b => {
         const { ws } = buildSheet({

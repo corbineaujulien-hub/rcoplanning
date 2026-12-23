@@ -1,7 +1,8 @@
+import { STATUS_ORANGE } from '@/utils/colors';
+import { NO_VALUE } from '@/utils/constants';
 import { getEffectiveCategory } from '@/utils/transportUtils';
 import { formatDateFR } from '@/utils/dates';
 import { useState } from 'react';
-import { format } from 'date-fns';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useDelivery } from '@/context/DeliveryContext';
 import { Truck, TRANSPORT_CATEGORIES, HANDLING_MEANS_OPTIONS, TransportCategory } from '@/types/delivery';
 import { getTransportCategory, getTruckWeight, getTruckMaxLength, getTruckFactories, getTruckZones, getProductCountsByType, getCategoryColorClass, getFactoryColor } from '@/utils/transportUtils';
-import { Truck as TruckIcon, Weight, Ruler, Factory, Package, Trash2, X, Pencil, MessageSquare, Users, MapPin, TruckIcon as TransporterIcon, Wrench, AlertTriangle } from 'lucide-react';
+import { Truck as TruckIcon, Weight, Ruler, Factory, Package, Trash2, X, Pencil, MessageSquare, Users, MapPin, Wrench, AlertTriangle } from 'lucide-react';
 
 interface TruckDetailModalProps {
   open: boolean;
@@ -230,7 +231,7 @@ export default function TruckDetailModal({ open, onClose, truck }: TruckDetailMo
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm text-muted-foreground">Catégorie forcée :</span>
                     <span className={`${getCategoryColorClass(forcedCategory)} px-2 py-1 rounded text-sm font-medium`}>{TRANSPORT_CATEGORIES[forcedCategory].label}</span>
-                    <AlertTriangle className="h-4 w-4" style={{ color: '#f97316' }} />
+                    <AlertTriangle className="h-4 w-4" style={{ color: STATUS_ORANGE }} />
                   </div>
                   {liveTruck.forcedCategoryReason && (
                     <div className="text-sm"><span className="text-muted-foreground">Motif : </span>{liveTruck.forcedCategoryReason}</div>
@@ -299,10 +300,10 @@ export default function TruckDetailModal({ open, onClose, truck }: TruckDetailMo
                   <div key={f} className="flex items-center gap-2">
                     <span className="text-white text-xs font-bold px-2 py-0.5 rounded" style={{ backgroundColor: getFactoryColor(f) }}>{f}</span>
                     <Select
-                      value={(liveTruck.handlingMeans?.[f]) || '__none__'}
+                      value={(liveTruck.handlingMeans?.[f]) || NO_VALUE}
                       onValueChange={v => {
                         const newMeans = { ...(liveTruck.handlingMeans || {}) };
-                        if (v === '__none__') {
+                        if (v === NO_VALUE) {
                           delete newMeans[f];
                         } else {
                           newMeans[f] = v;
@@ -314,7 +315,7 @@ export default function TruckDetailModal({ open, onClose, truck }: TruckDetailMo
                         <SelectValue placeholder="Sélectionner..." />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="__none__">—</SelectItem>
+                        <SelectItem value={NO_VALUE}>—</SelectItem>
                         {HANDLING_MEANS_OPTIONS.map(opt => (
                           <SelectItem key={opt} value={opt}>{opt}</SelectItem>
                         ))}

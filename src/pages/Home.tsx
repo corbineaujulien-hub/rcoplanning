@@ -28,7 +28,10 @@ import {
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger, DialogClose } from '@/components/ui/dialog';
 import { getDisplayCDT, getDisplayPoseur, SUPPLY_ONLY_LABEL, formatCDTLabel } from '@/utils/supplyOnly';
-import { calculateAdvScore, getScoreColorClass, AdvStatus, AdvCautionCustom } from '@/utils/adv';
+import { calculateAdvScore, getScoreColorClass, AdvStatus, AdvCautionCustom, AdvDemarcheKey } from '@/utils/adv';
+import { fetchAllRows, fetchAllRpcRows } from '@/utils/fetchAll';
+import { fetchProjectTokens } from '@/utils/accessLinks';
+import { NO_VALUE } from '@/utils/constants';
 
 interface ProjectRow {
   id: string;
@@ -44,10 +47,9 @@ interface ProjectRow {
   supply_only: boolean;
 }
 
-interface ProjectLink {
-  project_id: string;
-  token: string;
-}
+/** Colonnes d'un dossier ADV utiles au score affiché sur l'accueil. */
+type AdvScoreRow = Pick<AdvStatus, 'project_id' | AdvDemarcheKey>;
+type AdvCautionRow = Pick<AdvCautionCustom, 'project_id' | 'statut'>;
 
 interface ProgressRow {
   project_id: string;
@@ -63,7 +65,7 @@ export default function Home() {
   const { signOut } = useAuth();
   const [creating, setCreating] = useState(false);
   const [projects, setProjects] = useState<ProjectRow[]>([]);
-  const [links, setLinks] = useState<ProjectLink[]>([]);
+  const [tokenByProject, setTokenByProject] = useState<Map<string, string>>(new Map());
   const [progressRows, setProgressRows] = useState<ProgressRow[]>([]);
 
   const [loading, setLoading] = useState(true);
@@ -72,8 +74,8 @@ export default function Home() {
   const [filterSubcontractor, setFilterSubcontractor] = useState('all');
   const [showArchived, setShowArchived] = useState(false);
   const [filterBdd, setFilterBdd] = useState<'all' | 'complete' | 'incomplete'>('all');
-  const [advStatuses, setAdvStatuses] = useState<AdvStatus[]>([]);
-  const [advCautions, setAdvCautions] = useState<AdvCautionCustom[]>([]);
+  const [advStatuses, setAdvStatuses] = useState<AdvScoreRow[]>([]);
+  const [advCautions, setAdvCautions] = useState<AdvCautionRow[]>([]);
   const [archivingId, setArchivingId] = useState<string | null>(null);
   const [backupsOpen, setBackupsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -89,18 +91,23 @@ export default function Home() {
     setLoading(true);
     // Les agrégats d'avancement sont calculés côté base (fonction project_progress_summary)
     // pour éviter de télécharger tous les camions et tous les produits.
-    const [{ data: pData }, { data: lData }, progressRes, advRes, cautionRes] = await Promise.all([
-      supabase.from('projects').select('id, site_name, client_name, conductor, design_manager, subcontractor, otp_number, created_at, archived, database_complete, supply_only').order('created_at', { ascending: false }),
-      supabase.from('project_access_links').select('project_id, token'),
-      (supabase as any).rpc('project_progress_summary'),
-      (supabase.from as any)('adv_status').select('*'),
-      (supabase.from as any)('adv_cautions_custom').select('project_id, statut'),
-    ]);
-    setProjects(pData as ProjectRow[] || []);
-    setLinks(lData || []);
-    setProgressRows(((progressRes as any)?.data || []) as ProgressRow[]);
-    setAdvStatuses(((advRes as any)?.data || []) as AdvStatus[]);
-    setAdvCautions(((cautionRes as any)?.data || []) as AdvCautionCustom[]);
+    // Toutes les lectures passent par la lecture paginée commune ; seules les colonnes utiles sont lues.
+    try {
+      const [pData, tokens, progress, adv, cautions] = await Promise.all([
+        fetchAllRows<ProjectRow>('projects', 'id, site_name, client_name, conductor, design_manager, subcontractor, otp_number, created_at, archived, database_complete, supply_only', { orderBy: [{ column: 'created_at', ascending: false }] }),
+        fetchProjectTokens(),
+        fetchAllRpcRows<ProgressRow>('project_progress_summary', 'project_id'),
+        fetchAllRows<AdvScoreRow>('adv_status', 'project_id, compte_client, garantie_sfac, contrat_client, caution_rg, contrat_st, garantie_paiement_st, dast'),
+        fetchAllRows<AdvCautionRow>('adv_cautions_custom', 'project_id, statut'),
+      ]);
+      setProjects(pData);
+      setTokenByProject(tokens);
+      setProgressRows(progress);
+      setAdvStatuses(adv);
+      setAdvCautions(cautions);
+    } catch (err: any) {
+      toast.error('Erreur de chargement : ' + err.message);
+    }
     setLoading(false);
   };
 
@@ -116,7 +123,7 @@ export default function Home() {
         if (searchName && !(p.site_name || '').toLowerCase().includes(searchLower) && !(p.otp_number || '').toLowerCase().includes(searchLower) && !(p.client_name || '').toLowerCase().includes(searchLower)) return false;
       }
       if (exclude !== 'conductor' && filterConductor !== 'all') {
-        if (filterConductor === '__unassigned_cdt__') {
+        if (filterConductor === NO_VALUE) {
           if (p.supply_only) return false;
           const c = formatCDTLabel(p.conductor);
           if (c && c !== UNASSIGNED_CONDUCTOR) return false;
@@ -125,7 +132,7 @@ export default function Home() {
       if (exclude !== 'subcontractor' && filterSubcontractor !== 'all') {
         if (filterSubcontractor === SUPPLY_ONLY_LABEL) {
           if (!p.supply_only) return false;
-        } else if (filterSubcontractor === '__unassigned__') {
+        } else if (filterSubcontractor === NO_VALUE) {
           if (p.subcontractor && p.subcontractor !== UNASSIGNED_POSEUR) return false;
           if (p.supply_only) return false;
         } else if (p.subcontractor !== filterSubcontractor) return false;
@@ -194,13 +201,13 @@ export default function Home() {
         let matchesConductor = true;
         if (filterConductor !== 'all') {
           const c = formatCDTLabel(p.conductor);
-        if (filterConductor === '__unassigned_cdt__') matchesConductor = !p.supply_only && (!c || c === UNASSIGNED_CONDUCTOR);
+        if (filterConductor === NO_VALUE) matchesConductor = !p.supply_only && (!c || c === UNASSIGNED_CONDUCTOR);
           else matchesConductor = c === filterConductor;
         }
         let matchesSubcontractor = true;
         if (filterSubcontractor !== 'all') {
           if (filterSubcontractor === SUPPLY_ONLY_LABEL) matchesSubcontractor = !!p.supply_only;
-          else if (filterSubcontractor === '__unassigned__') matchesSubcontractor = (!p.subcontractor || p.subcontractor === UNASSIGNED_POSEUR) && !p.supply_only;
+          else if (filterSubcontractor === NO_VALUE) matchesSubcontractor = (!p.subcontractor || p.subcontractor === UNASSIGNED_POSEUR) && !p.supply_only;
           else matchesSubcontractor = !p.supply_only && p.subcontractor === filterSubcontractor;
         }
         const matchesBdd = filterBdd === 'all' || (filterBdd === 'complete' ? p.database_complete : !p.database_complete);
@@ -217,7 +224,7 @@ export default function Home() {
   }, [projects, searchName, filterConductor, filterSubcontractor, filterBdd, showArchived, firstTruckDateMap]);
 
   const getProjectToken = (projectId: string) => {
-    return links.find(l => l.project_id === projectId)?.token || null;
+    return tokenByProject.get(projectId) || null;
   };
 
   const handleCreate = async () => {
@@ -345,12 +352,12 @@ export default function Home() {
   const presenceMap = useProjectsPresence(projectIds);
 
   const advByProject = useMemo(() => {
-    const m = new Map<string, AdvStatus>();
+    const m = new Map<string, AdvScoreRow>();
     advStatuses.forEach(a => m.set(a.project_id, a));
     return m;
   }, [advStatuses]);
   const cautionsByProject = useMemo(() => {
-    const m = new Map<string, AdvCautionCustom[]>();
+    const m = new Map<string, AdvCautionRow[]>();
     advCautions.forEach(c => {
       if (!m.has(c.project_id)) m.set(c.project_id, []);
       m.get(c.project_id)!.push(c);
@@ -536,7 +543,7 @@ export default function Home() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Tous les conducteurs</SelectItem>
-                  <SelectItem value="__unassigned_cdt__">{UNASSIGNED_CONDUCTOR}</SelectItem>
+                  <SelectItem value={NO_VALUE}>{UNASSIGNED_CONDUCTOR}</SelectItem>
                   {conductors.map(c => (
                     <SelectItem key={c} value={c}>{c}</SelectItem>
                   ))}
@@ -548,7 +555,7 @@ export default function Home() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Tous les poseurs</SelectItem>
-                  <SelectItem value="__unassigned__">{UNASSIGNED_POSEUR}</SelectItem>
+                  <SelectItem value={NO_VALUE}>{UNASSIGNED_POSEUR}</SelectItem>
                   {subcontractors.map(s => (
                     <SelectItem key={s} value={s}>{s}</SelectItem>
                   ))}
@@ -626,7 +633,7 @@ export default function Home() {
                   const deliveryPct = planningPctFromWeights(totalW, deliveredW);
                   const advRow = advByProject.get(project.id);
                   const advCust = cautionsByProject.get(project.id) || [];
-                  const advScore = advRow ? calculateAdvScore(advRow as any, advCust) : null;
+                  const advScore = advRow ? calculateAdvScore(advRow, advCust) : null;
 
                   return (
                     <div

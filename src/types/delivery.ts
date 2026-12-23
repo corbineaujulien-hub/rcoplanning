@@ -114,21 +114,7 @@ export const DESIGN_MANAGERS = [
   'Samuel LALLOUE',
 ] as const;
 
-export interface ForecastedTruck {
-  usine: string;
-  category: TransportCategory;
-  count: number;
-}
-
-export interface ForecastSlot {
-  id: string;
-  projectId: string;
-  dateStart: string; // YYYY-MM-DD
-  dateEnd: string;   // YYYY-MM-DD
-  forecastedTrucks: ForecastedTruck[];
-}
-
-// New forecast model: selected ISO weeks per project
+// Semaines prévisionnelles sélectionnées par chantier
 export interface ForecastWeek {
   id: string;
   projectId: string;
@@ -186,10 +172,6 @@ export function getForecastType(realType: string): string | null {
     if (realTypes.includes(realType)) return forecastType;
   }
   return null;
-}
-
-export function getRealTypes(forecastType: string): string[] {
-  return PRODUCT_TYPE_MAPPING[forecastType] ?? [];
 }
 
 export const TRANSPORT_CATEGORIES: Record<TransportCategory, TransportInfo> = {

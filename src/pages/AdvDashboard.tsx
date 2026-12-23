@@ -1,8 +1,11 @@
 import { getProjectStartDate } from '@/utils/projectMetrics';
 import { getDisplayPoseur } from '@/utils/supplyOnly';
 import { AdvAlertLevel } from '@/utils/adv';
-import { getAdvAlertLevel, hasProjectStarted, DEMARCHE_OPTIONS, CAUTION_STATUSES } from '@/utils/adv';
-import { parseLocalDate, toLocalISODate, formatDateFR, writeExcelDateCell, today as getToday } from '@/utils/dates';
+import { getAdvAlertLevel, hasProjectStarted, DEMARCHE_OPTIONS, CAUTION_STATUSES, ADV_STATUS, RELANCE_STATUS, ADV_STATUS_COLUMNS, ADV_CAUTION_COLUMNS, ADV_RELANCE_COLUMNS } from '@/utils/adv';
+import { fetchAllRows, fetchAllRpcRows } from '@/utils/fetchAll';
+import { fetchProjectTokens } from '@/utils/accessLinks';
+import { NO_VALUE } from '@/utils/constants';
+import { toLocalISODate, formatDateFR, writeExcelDateCell, today as getToday } from '@/utils/dates';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -11,40 +14,21 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Home, ClipboardCheck, FileSpreadsheet, Search, AlertTriangle, ArrowUpRight, BarChart3 } from 'lucide-react';
-import { setISOWeek, setISOWeekYear, startOfISOWeek, differenceInCalendarDays, format } from 'date-fns';
 import {
   AdvStatus, AdvCautionCustom, AdvRelance, AdvDemarcheKey, DEMARCHE_LABELS,
   calculateAdvScore, getScoreHexColor, getScoreColorClass,
   effectiveRelanceStatus, isDemarcheFinal, getApplicableDemarches,
 } from '@/utils/adv';
 import { getDisplayCDT } from '@/utils/supplyOnly';
-import { isHoliday } from '@/utils/frenchHolidays';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounce } from '@/hooks/useDebounce';
 import { subscribeAdvChanged } from '@/utils/advSync';
 
 import { toast } from 'sonner';
-import * as XLSX from 'xlsx';
-import { isoWeekMonday } from '@/utils/isoWeek';
+import XLSX from 'xlsx-js-style';
 import { buildFileName } from '@/utils/fileNames';
-import { countWorkingDays, firstWorkingDayFrom } from '@/utils/workingDays';
+import { countWorkingDays } from '@/utils/workingDays';
 
-const sb = supabase as any;
-
-async function fetchAllPaginated<T = any>(builder: () => any, pageSize = 1000): Promise<T[]> {
-  const out: T[] = [];
-  let from = 0;
-  // eslint-disable-next-line no-constant-condition
-  while (true) {
-    const { data, error } = await builder().range(from, from + pageSize - 1);
-    if (error) throw error;
-    const rows = (data || []) as T[];
-    out.push(...rows);
-    if (rows.length < pageSize) break;
-    from += pageSize;
-  }
-  return out;
-}
 
 interface ProjectRow {
   id: string;
@@ -60,7 +44,6 @@ interface ProjectRow {
 }
 interface TruckLite { project_id: string; date: string }
 interface ForecastWeekLite { project_id: string; year: number; week_number: number }
-interface AccessLink { project_id: string; token: string }
 
 type Badge = AdvAlertLevel;
 // Niveau d'alerte : règle commune (src/utils/adv.ts)
@@ -81,7 +64,7 @@ export default function AdvDashboard() {
   const [relances, setRelances] = useState<AdvRelance[]>([]);
   const [trucks, setTrucks] = useState<TruckLite[]>([]);
   const [forecastWeeks, setForecastWeeks] = useState<ForecastWeekLite[]>([]);
-  const [links, setLinks] = useState<AccessLink[]>([]);
+  const [linkByProject, setLinkByProject] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [refreshVersion, setRefreshVersion] = useState(0);
   useEffect(() => {
@@ -121,25 +104,25 @@ export default function AdvDashboard() {
     let cancelled = false;
     (async () => {
       const [p, a, c, r, prog, fw, lk] = await Promise.all([
-        fetchAllPaginated<ProjectRow>(() => supabase.from('projects').select('id, site_name, client_name, otp_number, conductor, subcontractor, business_manager, design_manager, archived, supply_only').eq('archived', false).order('id')),
-        fetchAllPaginated<AdvStatus>(() => sb.from('adv_status').select('id, project_id, compte_client, garantie_sfac, contrat_client, caution_rg, contrat_st, garantie_paiement_st, dast, commentaire').order('id')),
-        fetchAllPaginated<AdvCautionCustom>(() => sb.from('adv_cautions_custom').select('id, project_id, nom, statut').order('id')),
-        fetchAllPaginated<AdvRelance>(() => sb.from('adv_relances').select('id, project_id, demarche, source_id, type, echeance, statut').order('id')),
+        fetchAllRows<ProjectRow>('projects', 'id, site_name, client_name, otp_number, conductor, subcontractor, business_manager, design_manager, archived, supply_only', { filter: q => q.eq('archived', false) }),
+        fetchAllRows<AdvStatus>('adv_status', ADV_STATUS_COLUMNS),
+        fetchAllRows<AdvCautionCustom>('adv_cautions_custom', ADV_CAUTION_COLUMNS),
+        fetchAllRows<AdvRelance>('adv_relances', ADV_RELANCE_COLUMNS),
         // Date du premier camion agrégée côté base (évite de charger tous les camions)
-        (supabase as any).rpc('project_progress_summary'),
-        fetchAllPaginated<ForecastWeekLite>(() => sb.from('forecast_weeks').select('project_id, year, week_number').order('project_id').order('id')),
-        fetchAllPaginated<AccessLink>(() => supabase.from('project_access_links').select('project_id, token').order('id')),
+        fetchAllRpcRows<{ project_id: string; first_truck_date: string | null }>('project_progress_summary', 'project_id'),
+        fetchAllRows<ForecastWeekLite>('forecast_weeks', 'project_id, year, week_number', { orderBy: [{ column: 'project_id' }] }),
+        fetchProjectTokens(),
       ]);
       if (cancelled) return;
       setProjects(p);
       setAdvs(a);
       setCautions(c);
-      setRelances(r.filter(x => p.some(project => project.id === x.project_id)));
-      setTrucks((((prog as any)?.data || []) as any[])
-        .filter(row => row.first_truck_date)
-        .map(row => ({ project_id: row.project_id, date: row.first_truck_date })) as TruckLite[]);
-      setForecastWeeks(fw as ForecastWeekLite[]);
-      setLinks(lk);
+      const projectIds = new Set(p.map(project => project.id));
+      setRelances(r.filter(x => projectIds.has(x.project_id)));
+      setTrucks(prog.filter(row => row.first_truck_date)
+        .map(row => ({ project_id: row.project_id, date: row.first_truck_date as string })));
+      setForecastWeeks(fw);
+      setLinkByProject(lk);
       setLoading(false);
     })();
     return () => { cancelled = true; };
@@ -182,12 +165,6 @@ export default function AdvDashboard() {
     return m;
   }, [trucks, forecastWeeks]);
 
-  const linkByProject = useMemo(() => {
-    const m = new Map<string, string>();
-    links.forEach(l => m.set(l.project_id, l.token));
-    return m;
-  }, [links]);
-
   const rows = useMemo(() => {
     return projects.map(p => {
       const adv = advByProject.get(p.id);
@@ -211,7 +188,7 @@ export default function AdvDashboard() {
       if (filterCdt !== 'all' && (r.project.supply_only || r.cdt !== filterCdt)) return false;
       if (filterPoseur !== 'all' && r.poseur !== filterPoseur) return false;
       if (filterCda !== 'all') {
-        if (filterCda === '__unassigned__') { if (r.cda) return false; }
+        if (filterCda === NO_VALUE) { if (r.cda) return false; }
         else if (r.cda !== filterCda) return false;
       }
       if (filterBadge !== 'all' && r.badge !== filterBadge) return false;
@@ -245,11 +222,11 @@ export default function AdvDashboard() {
     return sum + app.filter(d => !isDemarcheFinal(d.status)).length;
   }, 0);
   const today = toLocalISODate(new Date());
-  const relancesEchues = relances.filter(r => r.statut !== 'Traitée' && r.echeance <= today).length;
+  const relancesEchues = relances.filter(r => r.statut !== RELANCE_STATUS.TRAITEE && r.echeance <= today).length;
 
   const relancesEnCours = useMemo(() => {
     return relances
-      .filter(r => r.statut !== 'Traitée')
+      .filter(r => r.statut !== RELANCE_STATUS.TRAITEE)
       .map(r => ({ ...r, effective: effectiveRelanceStatus(r) }))
       .sort((a, b) => a.echeance.localeCompare(b.echeance));
   }, [relances]);
@@ -262,7 +239,7 @@ export default function AdvDashboard() {
           .filter(d => !isDemarcheFinal(d.status))
           .map(d => ({ label: DEMARCHE_LABELS[d.key], status: d.status, key: d.key as string }));
         const pendingCautions = r.cautions
-          .filter(c => c.statut !== 'Non nécessaire' && !isDemarcheFinal(c.statut))
+          .filter(c => c.statut !== ADV_STATUS.NON_NECESSAIRE && !isDemarcheFinal(c.statut))
           .map(c => ({ label: c.nom || 'Caution', status: c.statut, key: `caution-${c.id}` }));
         return { ...r, pendingItems: [...pendingDemarches, ...pendingCautions] };
       })
@@ -282,7 +259,7 @@ export default function AdvDashboard() {
     const data = filteredRows.map(r => {
       const p = r.project;
       const adv = r.adv;
-      const projRelances = relances.filter(x => x.project_id === p.id && x.statut !== 'Traitée');
+      const projRelances = relances.filter(x => x.project_id === p.id && x.statut !== RELANCE_STATUS.TRAITEE);
       const base: any = {
         OTP: p.otp_number || '',
         'Nom chantier': p.site_name || '',
@@ -495,7 +472,7 @@ export default function AdvDashboard() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">Tous les CDA</SelectItem>
-                      {hasUnassignedCda && <SelectItem value="__unassigned__">CDA à désigner</SelectItem>}
+                      {hasUnassignedCda && <SelectItem value={NO_VALUE}>CDA à désigner</SelectItem>}
                       {cdaOptions.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                     </SelectContent>
                   </Select>

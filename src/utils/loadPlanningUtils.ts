@@ -1,5 +1,4 @@
 import { parseLocalDate } from './dates';
-import { TransportCategory, TRANSPORT_CATEGORIES } from '@/types/delivery';
 import { UNASSIGNED_POSEUR } from './supplyOnly';
 import { getISOWeekAndYear } from './isoWeek';
 
@@ -79,28 +78,4 @@ export function getPoseurColor(poseur: string | null | undefined): string {
   if (!poseur || poseur === UNASSIGNED_POSEUR) return UNASSIGNED_COLOR;
   if (POSEUR_COLOR_OVERRIDES[poseur]) return POSEUR_COLOR_OVERRIDES[poseur];
   return POSEUR_PALETTE[hashStr(poseur) % POSEUR_PALETTE.length];
-}
-
-export const CATEGORY_LABELS: Record<TransportCategory, string> = {
-  standard: TRANSPORT_CATEGORIES.standard.label,
-  cat1: TRANSPORT_CATEGORIES.cat1.label,
-  cat2: TRANSPORT_CATEGORIES.cat2.label,
-  cat3: TRANSPORT_CATEGORIES.cat3.label,
-};
-
-export function dateInRange(dateStr: string, startStr: string, endStr: string): boolean {
-  return dateStr >= startStr && dateStr <= endStr;
-}
-
-export function weekOverlapsRange(week: ISOWeek, startStr: string, endStr: string): boolean {
-  const start = parseLocalDate(startStr);
-  const end = parseLocalDate(endStr);
-  return week.end.getTime() >= start.getTime() && week.start.getTime() <= end.getTime();
-}
-
-export interface CellData {
-  count: number;
-  isReal: boolean; // true = at least 1 real truck this week, false = forecast only
-  hasForecast: boolean;
-  hasReal: boolean;
 }

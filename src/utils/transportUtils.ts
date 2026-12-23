@@ -69,15 +69,6 @@ export function getCategoryColorClass(category: TransportCategory): string {
   }
 }
 
-export function getCategoryBorderClass(category: TransportCategory): string {
-  switch (category) {
-    case 'standard': return 'border-transport-standard';
-    case 'cat1': return 'border-transport-cat1';
-    case 'cat2': return 'border-transport-cat2';
-    case 'cat3': return 'border-transport-cat3';
-  }
-}
-
 export function isNonStandard(elements: BeamElement[]): boolean {
   return getTransportCategory(elements) !== 'standard';
 }
@@ -86,7 +77,8 @@ export function isMultiSite(elements: BeamElement[]): boolean {
   return getTruckFactories(elements).length > 1;
 }
 
-const FACTORY_COLORS: Record<string, string> = {
+/** Couleur de chaque usine (clé en majuscules). Chaque usine présente en base doit y figurer avec une couleur qui lui est propre. */
+export const FACTORY_COLORS: Record<string, string> = {
   'BRIVE': '#2563eb',
   'BRIVE LA GAILLARDE': '#2563eb',
   'COULOUNIEIX': '#059669',
@@ -115,11 +107,16 @@ const FACTORY_COLORS: Record<string, string> = {
   'KP1': '#c2410c',
   'A2C': '#1d4ed8',
   'GUIMARD': '#7e22ce',
+  'GUI': '#e11d48',
+  'LPM': '#92400e',
   'IB': '#b45309',
   'CGM': '#166534',
 };
 
+/** Gris des usines sans couleur attribuée. */
+export const UNKNOWN_FACTORY_COLOR = '#6b7280';
+
 export function getFactoryColor(factory: string): string {
   const key = factory.toUpperCase().trim();
-  return FACTORY_COLORS[key] || '#6b7280';
+  return FACTORY_COLORS[key] || UNKNOWN_FACTORY_COLOR;
 }

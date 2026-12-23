@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/context/AuthContext';
+import { fetchAllRows } from '@/utils/fetchAll';
 
 export interface ForecastSnapshotWeek { year: number; weekNumber: number; }
 export interface ForecastSnapshot {
@@ -41,12 +42,12 @@ export function useForecastHistory(projectId: string, currentWeeks: ForecastSnap
     let cancel = false;
     (async () => {
       setLoading(true);
-      const { data } = await (supabase.from as any)('forecast_history')
-        .select('*')
-        .eq('project_id', projectId)
-        .order('snapshot_date', { ascending: false });
+      const data = await fetchAllRows('forecast_history', 'id, project_id, snapshot_date, weeks, user_email, is_initial', {
+        filter: q => q.eq('project_id', projectId),
+        orderBy: [{ column: 'snapshot_date', ascending: false }],
+      }).catch(() => []);
       if (cancel) return;
-      const rows: ForecastSnapshot[] = (data || []).map((r: any) => ({
+      const rows: ForecastSnapshot[] = data.map((r: any) => ({
         id: r.id, projectId: r.project_id, snapshotDate: r.snapshot_date,
         weeks: normalizeWeekRows(r.weeks),
         userEmail: r.user_email || '', isInitial: !!r.is_initial,

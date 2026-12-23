@@ -1,5 +1,6 @@
+import { BRAND_NAVY } from './colors';
 export const SUPPLY_ONLY_LABEL = 'Fourniture seule';
-export const SUPPLY_ONLY_COLOR = '#1e3a5f';
+export const SUPPLY_ONLY_COLOR = BRAND_NAVY;
 /** Seul libellé pour l'absence de conducteur de travaux. */
 export const UNASSIGNED_CONDUCTOR = 'Conducteur à désigner';
 export const UNASSIGNED_POSEUR = 'Poseur à désigner';

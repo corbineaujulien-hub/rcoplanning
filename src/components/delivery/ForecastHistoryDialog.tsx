@@ -1,5 +1,5 @@
 import { formatDateTimeFR } from '@/utils/dates';
-import React, { useState, ReactNode } from 'react';
+import { useState, ReactNode } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { History as HistoryIcon } from 'lucide-react';

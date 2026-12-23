@@ -1,3 +1,4 @@
+import { BRAND_NAVY, rgbColor } from './colors';
 import { SUPPLY_ONLY_LABEL } from './supplyOnly';
 import { formatDateFR } from './dates';
 import { buildFileName } from './fileNames';
@@ -24,13 +25,8 @@ interface ExportArgs {
   productSuffix?: string;
 }
 
-function hexToRgb(hex: string): [number, number, number] {
-  const h = hex.replace('#', '');
-  if (h.length !== 6) return [128, 128, 128];
-  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
-}
 function colorToRgb(c: string): [number, number, number] {
-  if (c.startsWith('#')) return hexToRgb(c);
+  if (c.startsWith('#')) return rgbColor(c);
   return hslToRgb(c);
 }
 function hslToRgb(hsl: string): [number, number, number] {
@@ -166,7 +162,7 @@ export async function exportLoadPlanningPdf(args: ExportArgs) {
     if (lx > pageW - 30) { lx = margin; y += 4; }
   });
   if (projects.some(p => p.isSupplyOnly)) {
-    const [r, g, b] = hexToRgb('#1e3a5f');
+    const [r, g, b] = rgbColor(BRAND_NAVY);
     doc.setFillColor(r, g, b);
     doc.rect(lx, y - 2, 2.5, 2.5, 'F');
     doc.text(SUPPLY_ONLY_LABEL, lx + 3.5, y);

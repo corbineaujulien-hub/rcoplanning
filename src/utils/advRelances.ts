@@ -1,5 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
-import { AdvDemarcheKey, buildRelances } from '@/utils/adv';
+import { AdvDemarcheKey, buildRelances, RELANCE_STATUS } from '@/utils/adv';
 
 const sb = supabase as any;
 
@@ -15,10 +15,10 @@ export async function replaceRelances(p: {
   newStatus: string;
   startDate: Date | null;
 }): Promise<void> {
-  const filter = sb.from('adv_relances').update({ statut: 'Traitée' })
+  const filter = sb.from('adv_relances').update({ statut: RELANCE_STATUS.TRAITEE })
     .eq('project_id', p.projectId)
     .eq('demarche', p.demarche)
-    .neq('statut', 'Traitée');
+    .neq('statut', RELANCE_STATUS.TRAITEE);
   if (p.sourceId) await filter.eq('source_id', p.sourceId);
   else await filter.is('source_id', null);
 
@@ -29,7 +29,7 @@ export async function replaceRelances(p: {
       source_id: p.sourceId,
       type: relance.type,
       echeance: relance.echeance,
-      statut: 'En attente',
+      statut: RELANCE_STATUS.EN_ATTENTE,
     });
   }
 }

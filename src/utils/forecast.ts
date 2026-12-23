@@ -1,3 +1,4 @@
+import { NO_VALUE } from '@/utils/constants';
 /**
  * Prévisionnel d'un chantier — fonction pure, source unique pour le planning de charge
  * et le récapitulatif de la Compo camion.
@@ -152,7 +153,7 @@ export function computeForecast(
     if (!t.week) return;
     if (!realWeeks.has(t.week)) realWeeks.set(t.week, { byUsineCat: {}, teams: new Set(), teamsByUsine: new Map(), trucks: [] });
     const rw = realWeeks.get(t.week)!;
-    const team = t.truck.teamId || '__notrack__';
+    const team = t.truck.teamId || NO_VALUE;
     rw.teams.add(team);
     rw.trucks.push({ usines: t.usines });
     t.usines.forEach(u => {

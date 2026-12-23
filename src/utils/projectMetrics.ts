@@ -53,6 +53,11 @@ export function isPastWeek(year: number, week: number, today: Date): boolean {
   return isoWeekMonday(year, week).getTime() < startOfISOWeek(today).getTime();
 }
 
+/** Semaine à venir : la semaine en cours ou une semaine future (seule règle de sélection par défaut des exports). */
+export function isUpcomingWeek(week: { year: number; weekNumber: number }, today: Date): boolean {
+  return !isPastWeek(week.year, week.weekNumber, today);
+}
+
 export interface ProjectStart { date: Date | null; source: 'truck' | 'forecast' | null }
 
 /**

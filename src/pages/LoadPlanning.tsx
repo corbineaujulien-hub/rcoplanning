@@ -27,15 +27,29 @@ import {
   getWeeksBetween, getWeekKeyForDate, getPoseurColor, UNASSIGNED_POSEUR,
   ISOWeek,
 } from '@/utils/loadPlanningUtils';
-import { isoWeekMonday } from '@/utils/isoWeek';
 import { SUPPLY_ONLY_LABEL, SUPPLY_ONLY_COLOR, getDisplayCDT, getDisplayPoseur, getFilterCDT, UNASSIGNED_CDE, getDesignManagerFilterKey, matchesDesignManagerFilter, retainAvailableDesignManagers } from '@/utils/supplyOnly';
 import { exportLoadPlanningPdf } from '@/utils/loadPlanningPdfUtils';
 import { exportLoadPlanningExcel } from '@/utils/loadPlanningExcelUtils';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounce } from '@/hooks/useDebounce';
+import { fetchAllRows } from '@/utils/fetchAll';
+import { fetchProjectTokens } from '@/utils/accessLinks';
+import { forecastWeekFromRow } from '@/utils/rowMappers';
+import { NO_VALUE } from '@/utils/constants';
 
 
 const UNASSIGNED_CDT = UNASSIGNED_CONDUCTOR;
+const NO_FORECAST_WEEKS: ForecastWeek[] = [];
+
+/** Regroupe une liste par clé (index calculé une fois, puis lu par chantier). */
+function groupBy<T>(rows: T[], keyOf: (row: T) => string): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  rows.forEach(row => {
+    const list = map.get(keyOf(row));
+    if (list) list.push(row); else map.set(keyOf(row), [row]);
+  });
+  return map;
+}
 const UNASSIGNED_CDA = 'CDA à désigner';
 
 interface ProjectRow {
@@ -72,25 +86,6 @@ interface ElementRow {
   factory: string;
 }
 
-async function fetchAllPaginated<T = any>(table: string, columns: string): Promise<T[]> {
-  const PAGE = 1000;
-  let all: T[] = [];
-  let p = 0;
-  while (true) {
-    const { data, error } = await (supabase.from as any)(table).select(columns)
-      .order('id', { ascending: true }) // tri stable : aucune ligne sautée ni lue deux fois entre deux pages
-      .range(p * PAGE, (p + 1) * PAGE - 1);
-    if (error) throw error;
-    if (!data || data.length === 0) break;
-    all = [...all, ...data];
-    if (data.length < PAGE) break;
-    p++;
-  }
-  return all;
-}
-
-type DataSource = 'real' | 'forecast' | 'mixed';
-
 type WeekCell = ForecastWeekCell;
 
 interface ProjectComputed {
@@ -118,8 +113,6 @@ interface MonthGroup {
   splitWeekKeys: Set<string>;
   weekRange: Record<string, { from: string; to: string }>;
 }
-
-const MONTHS_SHORT = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
 
 function buildMonthGroups(weeks: ISOWeek[]): MonthGroup[] {
   const groups: MonthGroup[] = [];
@@ -180,7 +173,7 @@ export default function LoadPlanning() {
   const [trucks, setTrucks] = useState<TruckRow[]>([]);
   const [elements, setElements] = useState<ElementRow[]>([]);
   const [forecastWeeks, setForecastWeeks] = useState<ForecastWeek[]>([]);
-  const [tokens, setTokens] = useState<Record<string, string>>({});
+  const [tokens, setTokens] = useState<Map<string, string>>(new Map());
 
   const today = useMemo(() => getToday(), []);
   // Start (Monday) of the current ISO week — forecast weeks whose Monday is
@@ -246,37 +239,32 @@ export default function LoadPlanning() {
     const load = async () => {
       setLoading(true);
       try {
-        const [pData, tData, eData, fData, lData] = await Promise.all([
-          supabase.from('projects').select('id, site_name, client_name, otp_number, site_address, conductor, subcontractor, business_manager, design_manager, archived, database_complete, supply_only, forecasted_transports'),
-          fetchAllPaginated<TruckRow>('trucks', 'id, project_id, date, element_ids, forced_category, team_id'),
-          fetchAllPaginated<ElementRow>('beam_elements', 'id, project_id, product_type, length, weight, factory'),
-          fetchAllPaginated<any>('forecast_weeks', 'id, project_id, year, week_number'),
-          fetchAllPaginated<any>('project_access_links', 'project_id, token'),
+        const [pData, tData, eData, fData, tokenMap] = await Promise.all([
+          fetchAllRows<any>('projects', 'id, site_name, client_name, otp_number, site_address, conductor, subcontractor, business_manager, design_manager, archived, database_complete, supply_only, forecasted_transports', { orderBy: [{ column: 'created_at' }] }),
+          fetchAllRows<any>('trucks', 'id, project_id, date, element_ids, forced_category, team_id'),
+          fetchAllRows<any>('beam_elements', 'id, project_id, product_type, length, weight, factory'),
+          fetchAllRows<any>('forecast_weeks', 'id, project_id, year, week_number'),
+          fetchProjectTokens(),
         ]);
-        setProjects(((pData.data as any[]) || []).map(p => ({
+        setProjects(pData.map(p => ({
           ...p,
           supply_only: !!p.supply_only,
           forecasted_transports: (p.forecasted_transports as ForecastedTransport[]) || [],
         })) as ProjectRow[]);
-        setTrucks((tData as any[]).map(t => ({
+        setTrucks(tData.map(t => ({
           id: t.id, project_id: t.project_id, date: t.date,
           element_ids: (t.element_ids as string[]) || [],
           forced_category: t.forced_category || null,
           team_id: t.team_id || null,
         })));
-        setElements((eData as any[]).map(e => ({
+        setElements(eData.map(e => ({
           id: e.id, project_id: e.project_id,
           product_type: e.product_type || '',
           length: Number(e.length) || 0, weight: Number(e.weight) || 0,
           factory: e.factory || '',
         })));
-        setForecastWeeks((fData as any[]).map(s => ({
-          id: s.id, projectId: s.project_id, year: s.year, weekNumber: s.week_number,
-          teamIndex: s.team_index ?? 0,
-        })));
-        const tokMap: Record<string, string> = {};
-        (lData as any[]).forEach(l => { if (l.project_id && l.token && !tokMap[l.project_id]) tokMap[l.project_id] = l.token; });
-        setTokens(tokMap);
+        setForecastWeeks(fData.map(forecastWeekFromRow));
+        setTokens(tokenMap);
       } catch (err: any) {
         toast.error('Erreur de chargement : ' + err.message);
       } finally {
@@ -286,11 +274,28 @@ export default function LoadPlanning() {
     load();
   }, []);
 
+  // Index par identifiant et par chantier, calculés une seule fois par chargement
+  // (et non à chaque changement de filtre ou pour chaque ligne du Gantt).
   const elementsById = useMemo(() => {
     const m = new Map<string, ElementRow>();
     elements.forEach(e => m.set(e.id, e));
     return m;
   }, [elements]);
+  const elementsByProject = useMemo(() => groupBy(elements, e => e.project_id), [elements]);
+  const trucksByProject = useMemo(() => groupBy(trucks, t => t.project_id), [trucks]);
+  const forecastWeeksByProject = useMemo(() => groupBy(forecastWeeks, w => w.projectId), [forecastWeeks]);
+  const forecastElementsByProject = useMemo(() => {
+    const m = new Map<string, ForecastElement[]>();
+    elementsByProject.forEach((list, projectId) => m.set(projectId, list.map(e => (
+      { id: e.id, weight: e.weight, length: e.length, productType: e.product_type, factory: e.factory }))));
+    return m;
+  }, [elementsByProject]);
+  const forecastTrucksByProject = useMemo(() => {
+    const m = new Map<string, ForecastTruck[]>();
+    trucksByProject.forEach((list, projectId) => m.set(projectId, list.map(t => (
+      { date: t.date, elementIds: t.element_ids, forcedCategory: t.forced_category, teamId: t.team_id }))));
+    return m;
+  }, [trucksByProject]);
 
   const weeks: ISOWeek[] = useMemo(() => {
     const s = parseLocalDate(debouncedPeriodStart); const e = parseLocalDate(debouncedPeriodEnd);
@@ -384,23 +389,12 @@ export default function LoadPlanning() {
   }, [weeks.length]);
 
   const computedProjects: ProjectComputed[] = useMemo(() => {
-    // Prévisionnel : fonction pure commune (src/utils/forecast.ts)
-    const push = <T,>(map: Map<string, T[]>, key: string, value: T) => {
-      const list = map.get(key);
-      if (list) list.push(value); else map.set(key, [value]);
-    };
-    const elementsByProject = new Map<string, ForecastElement[]>();
-    elements.forEach(e => push(elementsByProject, e.project_id, { id: e.id, weight: e.weight, length: e.length, productType: e.product_type, factory: e.factory }));
-    const trucksByProject = new Map<string, ForecastTruck[]>();
-    trucks.forEach(t => push(trucksByProject, t.project_id, { date: t.date, elementIds: t.element_ids, forcedCategory: t.forced_category, teamId: t.team_id }));
-    const weeksByProject = new Map<string, ForecastWeek[]>();
-    forecastWeeks.forEach(w => push(weeksByProject, w.projectId, w));
-
+    // Prévisionnel : fonction pure commune (src/utils/forecast.ts), sur les index par chantier
     return projects.map(project => {
       const result = computeForecast(
-        { databaseComplete: project.database_complete === true, elements: elementsByProject.get(project.id) || [] },
-        trucksByProject.get(project.id) || [],
-        weeksByProject.get(project.id) || [],
+        { databaseComplete: project.database_complete === true, elements: forecastElementsByProject.get(project.id) || [] },
+        forecastTrucksByProject.get(project.id) || [],
+        forecastWeeksByProject.get(project.id) || [],
         project.forecasted_transports || [],
         today, filterProduct, { visibleWeeks: weeks },
       );
@@ -424,7 +418,7 @@ export default function LoadPlanning() {
         planningPct,
       };
     });
-  }, [projects, trucks, forecastWeeks, elements, elementsById, weeks, filterProduct, currentWeekStart]);
+  }, [projects, forecastElementsByProject, forecastTrucksByProject, forecastWeeksByProject, weeks, filterProduct, currentWeekStart]);
 
   // Filtering — archived treated like active. Supports excluding a single filter
   // (used to compute available values in dropdowns for cumulative behaviour).
@@ -518,23 +512,13 @@ export default function LoadPlanning() {
 
   // Tri du Gantt par date de démarrage (règle commune getProjectStartDate) ; chantiers sans date en dernier.
   const projectStartDates = useMemo(() => {
-    const trucksByProject = new Map<string, { date: string }[]>();
-    trucks.forEach(t => {
-      if (!trucksByProject.has(t.project_id)) trucksByProject.set(t.project_id, []);
-      trucksByProject.get(t.project_id)!.push(t);
-    });
-    const weeksByProject = new Map<string, ForecastWeek[]>();
-    forecastWeeks.forEach(w => {
-      if (!weeksByProject.has(w.projectId)) weeksByProject.set(w.projectId, []);
-      weeksByProject.get(w.projectId)!.push(w);
-    });
     const m = new Map<string, string>();
     projects.forEach(p => {
-      const d = getProjectStartDate(trucksByProject.get(p.id) || [], weeksByProject.get(p.id) || [], today);
+      const d = getProjectStartDate(trucksByProject.get(p.id) || [], forecastWeeksByProject.get(p.id) || [], today);
       if (d) m.set(p.id, toLocalISODate(d));
     });
     return m;
-  }, [projects, trucks, forecastWeeks, today]);
+  }, [projects, trucksByProject, forecastWeeksByProject, today]);
 
   const sortedGanttProjects = useMemo(() => {
     return [...filteredProjects].sort((a, b) => {
@@ -679,7 +663,7 @@ export default function LoadPlanning() {
   }, []);
 
   const toggleProjectForecastWeek = useCallback(async (projectId: string, year: number, weekNumber: number) => {
-    const existing = forecastWeeks.find(w => w.projectId === projectId && w.year === year && w.weekNumber === weekNumber);
+    const existing = (forecastWeeksByProject.get(projectId) || []).find(w => w.year === year && w.weekNumber === weekNumber);
     if (existing) {
       setForecastWeeks(prev => prev.filter(w => w.id !== existing.id));
       const { error } = await (supabase.from as any)('forecast_weeks').delete().eq('id', existing.id);
@@ -693,7 +677,7 @@ export default function LoadPlanning() {
       });
       if (error) toast.error('Erreur : ' + error.message);
     }
-  }, [forecastWeeks]);
+  }, [forecastWeeksByProject]);
 
   const clearProjectForecastWeeks = useCallback(async (projectId: string) => {
     setForecastWeeks(prev => prev.filter(w => w.projectId !== projectId));
@@ -900,7 +884,7 @@ export default function LoadPlanning() {
               todayKey={todayWeekKey}
               onUpdateField={updateProjectField}
               tokens={tokens}
-              forecastWeeks={forecastWeeks}
+              forecastWeeksByProject={forecastWeeksByProject}
               onToggleForecastWeek={toggleProjectForecastWeek}
               onClearForecastWeeks={clearProjectForecastWeeks}
               weekColumnWidth={weekColumnWidth}
@@ -1261,15 +1245,15 @@ function LoadSummary({
 
 function GanttView({
   weeks, monthGroups, projects, todayKey, onUpdateField,
-  tokens, forecastWeeks, onToggleForecastWeek, onClearForecastWeeks, weekColumnWidth,
+  tokens, forecastWeeksByProject, onToggleForecastWeek, onClearForecastWeeks, weekColumnWidth,
 }: {
   weeks: ISOWeek[];
   monthGroups: MonthGroup[];
   projects: ProjectComputed[];
   todayKey: string;
   onUpdateField: (id: string, field: 'conductor' | 'subcontractor', v: string) => void;
-  tokens: Record<string, string>;
-  forecastWeeks: ForecastWeek[];
+  tokens: Map<string, string>;
+  forecastWeeksByProject: Map<string, ForecastWeek[]>;
   onToggleForecastWeek: (projectId: string, year: number, weekNumber: number) => void;
   onClearForecastWeeks: (projectId: string) => void;
   weekColumnWidth: number;
@@ -1342,7 +1326,7 @@ function GanttView({
             )}
             {projects.map(cp => {
               const color = cp.color;
-              const projWeeksAll = forecastWeeks.filter(w => w.projectId === cp.project.id);
+              const projWeeksAll = forecastWeeksByProject.get(cp.project.id) || NO_FORECAST_WEEKS;
               const isPopOpen = popoverProjectId === cp.project.id;
               const projectTotal = weeks.reduce((s, w) => s + (cp.weeks[w.key]?.count || 0), 0);
               const dep = extractDepartement(cp.project.site_address);
@@ -1359,7 +1343,7 @@ function GanttView({
                     className="sticky left-0 bg-background z-10 p-1 border-b cursor-pointer overflow-hidden"
                     title="Double-clic pour ouvrir le chantier"
                     onDoubleClick={() => {
-                      const tk = tokens[cp.project.id];
+                      const tk = tokens.get(cp.project.id);
                       if (tk) navigate(`/p/${tk}`);
                       else toast.error('Lien projet introuvable');
                     }}
@@ -1428,11 +1412,11 @@ function GanttView({
                     {!cp.isSupplyOnly && editing?.id === cp.project.id && editing.field === 'conductor' ? (
                       <Select
                         defaultValue={cp.project.conductor || ''}
-                        onValueChange={v => { onUpdateField(cp.project.id, 'conductor', v === '__none__' ? '' : v); setEditing(null); }}
+                        onValueChange={v => { onUpdateField(cp.project.id, 'conductor', v === NO_VALUE ? '' : v); setEditing(null); }}
                       >
                         <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="__none__">{UNASSIGNED_CONDUCTOR}</SelectItem>
+                          <SelectItem value={NO_VALUE}>{UNASSIGNED_CONDUCTOR}</SelectItem>
                           {CONDUCTORS.map(c => (
                             <SelectItem key={c.name} value={`${c.name} – ${c.phone}`}>{c.name}</SelectItem>
                           ))}
@@ -1449,11 +1433,11 @@ function GanttView({
                     {!cp.isSupplyOnly && editing?.id === cp.project.id && editing.field === 'subcontractor' ? (
                       <Select
                         defaultValue={cp.project.subcontractor || ''}
-                        onValueChange={v => { onUpdateField(cp.project.id, 'subcontractor', v === '__none__' ? '' : v); setEditing(null); }}
+                        onValueChange={v => { onUpdateField(cp.project.id, 'subcontractor', v === NO_VALUE ? '' : v); setEditing(null); }}
                       >
                         <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="__none__">{UNASSIGNED_POSEUR}</SelectItem>
+                          <SelectItem value={NO_VALUE}>{UNASSIGNED_POSEUR}</SelectItem>
                           {SUBCONTRACTORS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                         </SelectContent>
                       </Select>

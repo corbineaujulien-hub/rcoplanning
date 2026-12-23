@@ -1,4 +1,6 @@
-import { parseLocalDate, formatDateFR, formatDayMonthFR } from '@/utils/dates';
+import { NO_VALUE, NO_TEAM_LABEL } from '@/utils/constants';
+import { parseLocalDate, formatDateFR, formatDayMonthFR, today as getToday } from '@/utils/dates';
+import { isUpcomingWeek } from '@/utils/projectMetrics';
 import { FILE_SUFFIXES, fileSuffix } from '@/utils/fileNames';
 import { useState, useMemo, useEffect } from 'react';
 import { getISOWeekAndYear, isoWeekMonday } from '@/utils/isoWeek';
@@ -8,8 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Separator } from '@/components/ui/separator';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Factory, Truck as TruckIcon, Users } from 'lucide-react';
-import { format, startOfISOWeek, endOfISOWeek } from 'date-fns';
-import { fr } from 'date-fns/locale';
+import { startOfISOWeek, endOfISOWeek } from 'date-fns';
 import type { Truck, BeamElement, Team } from '@/types/delivery';
 
 interface WeekTab { weekNumber: number; year: number; }
@@ -32,8 +33,8 @@ interface ExportWeeksModalProps {
   teams?: Team[];
 }
 
-const NO_TRANSPORTER = '__none__';
-const NO_TEAM = '__none__';
+const NO_TRANSPORTER = NO_VALUE;
+const NO_TEAM = NO_VALUE;
 
 export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, trucks, getTruckElements, onExport, title, teams = [] }: ExportWeeksModalProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -72,39 +73,20 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
     return weeks;
   }, [weeklyTabs, trucks]);
 
+  /** Sélection par défaut : la semaine en cours et les semaines à venir. */
+  const selectUpcomingWeeks = () => {
+    const now = getToday();
+    setSelected(new Set(availableWeeks.filter(w => isUpcomingWeek(w, now)).map(w => w.key)));
+  };
+
   const handleOpenChange = (o: boolean) => {
-    if (o) {
-      const now = new Date();
-      const currentYear = getISOWeekAndYear(now).year;
-      const currentWeekNumber = getISOWeekAndYear(now).week;
-      setSelected(new Set(
-        availableWeeks
-          .filter(w => {
-            if (w.year > currentYear) return true;
-            if (w.year < currentYear) return false;
-            return w.weekNumber >= currentWeekNumber;
-          })
-          .map(w => w.key)
-      ));
-    }
+    if (o) selectUpcomingWeeks();
     onOpenChange(o);
   };
 
   // When the modal opens, select current + future weeks by default.
   useEffect(() => {
-    if (open) {
-      const now = new Date();
-      const currentYear = getISOWeekAndYear(now).year;
-      const currentWeekNumber = getISOWeekAndYear(now).week;
-      const defaultSelected = availableWeeks
-        .filter(w => {
-          if (w.year > currentYear) return true;
-          if (w.year < currentYear) return false;
-          return w.weekNumber >= currentWeekNumber;
-        })
-        .map(w => w.key);
-      setSelected(new Set(defaultSelected));
-    }
+    if (open) selectUpcomingWeeks();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, availableWeeks.length]);
 
@@ -150,7 +132,7 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
     return ordered;
   }, [decorated, teams]);
 
-  const teamNameOf = (key: string) => key === NO_TEAM ? 'Sans équipe' : (teams.find(t => t.id === key)?.name ?? key);
+  const teamNameOf = (key: string) => key === NO_TEAM ? NO_TEAM_LABEL : (teams.find(t => t.id === key)?.name ?? key);
 
   // Reset filters to "all" when the available pool changes (or modal opens).
   useEffect(() => {
@@ -277,12 +259,10 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
 
         <div className="flex-1 min-h-[80px] max-h-[250px] overflow-y-auto border rounded-md p-2 space-y-2">
           {availableWeeks.map((w, i) => {
-            const now = new Date();
-            const currentYear = getISOWeekAndYear(now).year;
-            const currentWeekNumber = getISOWeekAndYear(now).week;
-            const isPast = w.year < currentYear || (w.year === currentYear && w.weekNumber < currentWeekNumber);
+            const now = getToday();
+            const isPast = !isUpcomingWeek(w, now);
             const next = availableWeeks[i + 1];
-            const nextIsPast = next && (next.year < currentYear || (next.year === currentYear && next.weekNumber < currentWeekNumber));
+            const nextIsPast = next && !isUpcomingWeek(next, now);
             const showSeparator = !isPast && nextIsPast;
             return (
               <div key={w.key}>
@@ -374,7 +354,7 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
                         <label key={tk} className="flex items-center gap-2 text-sm cursor-pointer hover:bg-muted/50 rounded px-1 py-0.5">
                           <Checkbox checked={teamSet.has(tk)} onCheckedChange={() => toggleSetVal(teamSet, setTeamSet, tk)} />
                           {tk === NO_TEAM
-                            ? <span className="text-xs italic text-muted-foreground">Sans équipe</span>
+                            ? <span className="text-xs italic text-muted-foreground">{NO_TEAM_LABEL}</span>
                             : <span className="text-xs">{teamNameOf(tk)}</span>}
                         </label>
                       ))}

@@ -1,6 +1,9 @@
 import { parseLocalDate, today as getToday } from '@/utils/dates';
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { ProjectInfo, BeamElement, Truck, Plan, Team, DEFAULT_PROJECT_INFO, ForecastWeek, ForecastedTransport } from '@/types/delivery';
+import { fetchAllRows } from '@/utils/fetchAll';
+import { ELEMENT_COLUMNS, FORECAST_WEEK_COLUMNS, PROJECT_INFO_COLUMNS, TEAM_COLUMNS, TRUCK_COLUMNS, elementFromRow, forecastWeekFromRow, planFromRow, projectInfoFromRow, teamFromRow, truckFromRow } from '@/utils/rowMappers';
+import { splitAssignableElements } from '@/utils/truckElements';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
@@ -57,10 +60,18 @@ interface DeliveryProviderProps {
   token: string;
 }
 
-export function DeliveryProvider({ children, projectId, token }: DeliveryProviderProps) {
+export function DeliveryProvider({ children, projectId }: DeliveryProviderProps) {
   const [projectInfo, setProjectInfoState] = useState<ProjectInfo>(DEFAULT_PROJECT_INFO);
   const [elements, setElementsState] = useState<BeamElement[]>([]);
   const [trucks, setTrucksState] = useState<Truck[]>([]);
+  // Dernier état connu des camions, lisible immédiatement : chaque enregistrement est calculé
+  // à partir de lui (et non d'un état en attente d'affichage).
+  const trucksRef = useRef<Truck[]>([]);
+  const setTrucks = useCallback((update: Truck[] | ((prev: Truck[]) => Truck[])) => {
+    const next = typeof update === 'function' ? update(trucksRef.current) : update;
+    trucksRef.current = next;
+    setTrucksState(next);
+  }, []);
   const [plans, setPlansState] = useState<Plan[]>([]);
   const [teams, setTeamsState] = useState<Team[]>([]);
   const [forecastWeeks, setForecastWeeksState] = useState<ForecastWeek[]>([]);
@@ -73,105 +84,36 @@ export function DeliveryProvider({ children, projectId, token }: DeliveryProvide
   useEffect(() => {
     const loadData = async () => {
       try {
-        const PROJECT_COLS = 'id, otp_number, site_name, client_name, site_address, conductor, subcontractor, contact_name, contact_phone, business_manager, design_manager, show_saturdays, show_sundays, database_complete, database_comment, supply_only, forecasted_transports, forecast_period_start, forecast_period_end';
-        const { data: proj } = await (supabase.from as any)('projects').select(PROJECT_COLS).eq('id', projectId).single();
-        if (proj) {
-          setProjectInfoState({
-            otpNumber: proj.otp_number || '', siteName: proj.site_name || '',
-            clientName: proj.client_name || '', siteAddress: proj.site_address || '',
-            conductor: proj.conductor || '', subcontractor: proj.subcontractor || '',
-            contactName: proj.contact_name || '', contactPhone: proj.contact_phone || '',
-            businessManager: (proj as any).business_manager || '',
-            designManager: proj.design_manager ?? null,
-            showSaturdays: proj.show_saturdays || false,
-            showSundays: (proj as any).show_sundays || false,
-            databaseComplete: (proj as any).database_complete || false,
-            databaseComment: (proj as any).database_comment || '',
-            supplyOnly: (proj as any).supply_only || false,
-            forecastedTransports: ((proj as any).forecasted_transports as ForecastedTransport[]) || [],
-            forecastPeriodStart: (proj as any).forecast_period_start ?? null,
-            forecastPeriodEnd: (proj as any).forecast_period_end ?? null,
-          });
-        }
-
-        // Paginated fetch to support up to 5000 elements (colonnes utiles uniquement)
-        const PAGE_SIZE = 1000;
-        const ELEMENT_COLS = 'id, repere, zone, product_type, section, length, weight, factory';
-        const fetchElementsPage = (page: number) =>
-          supabase.from('beam_elements').select(ELEMENT_COLS).eq('project_id', projectId)
-            .order('id', { ascending: true }) // tri stable entre les pages
-            .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
-
-        // Les autres tables sont chargées en parallèle du premier lot d'éléments.
-        const [firstElemsRes, trucksRes, plansRes, teamsRes, forecastRes] = await Promise.all([
-          fetchElementsPage(0),
-          supabase.from('trucks').select('id, number, date, time, element_ids, comment, team_id, transporter, handling_means, forced_category, forced_category_reason').eq('project_id', projectId),
+        const byProject = (q: any) => q.eq('project_id', projectId);
+        // Toutes les lectures passent par la lecture paginée commune (triée), en parallèle.
+        const [projRes, elemRows, truckRows, planRows, teamRows, forecastRows] = await Promise.all([
+          (supabase.from as any)('projects').select(PROJECT_INFO_COLUMNS).eq('id', projectId).single(),
+          fetchAllRows('beam_elements', ELEMENT_COLUMNS, { filter: byProject }),
+          fetchAllRows('trucks', TRUCK_COLUMNS, { filter: byProject, orderBy: [{ column: 'created_at' }] }),
           // pdf_data_url est volumineux : il est chargé après coup (voir plus bas)
-          (supabase.from as any)('plans').select('id, name, zones, product_types, detected_reperes').eq('project_id', projectId),
-          supabase.from('teams').select('id, project_id, name, sort_order').eq('project_id', projectId).order('sort_order'),
-          (supabase.from as any)('forecast_weeks').select('id, project_id, year, week_number, team_index').eq('project_id', projectId),
+          fetchAllRows('plans', 'id, name, zones, product_types, detected_reperes', { filter: byProject }),
+          fetchAllRows('teams', TEAM_COLUMNS, { filter: byProject, orderBy: [{ column: 'sort_order' }] }),
+          fetchAllRows('forecast_weeks', FORECAST_WEEK_COLUMNS, { filter: byProject }),
         ]);
+        if (projRes.data) setProjectInfoState(projectInfoFromRow(projRes.data));
+        if (elemRows.length > 0) setElementsState(elemRows.map(elementFromRow));
+        setTrucks(truckRows.map(truckFromRow));
 
-        let allElems: any[] = firstElemsRes.data || [];
-        if (allElems.length === PAGE_SIZE) {
-          let page = 1;
-          let hasMore = true;
-          while (hasMore) {
-            const { data: batch } = await fetchElementsPage(page);
-            if (!batch || batch.length === 0) { hasMore = false; } else {
-              allElems = [...allElems, ...batch];
-              page++;
-              if (allElems.length >= 5000 || batch.length < PAGE_SIZE) hasMore = false;
-            }
-          }
-        }
-        if (allElems.length > 0) {
-          setElementsState(allElems.map(e => ({
-            id: e.id, repere: e.repere || '', zone: e.zone || '', productType: e.product_type || '',
-            section: e.section || '', length: Number(e.length) || 0, weight: Number(e.weight) || 0, factory: e.factory || '',
-          })));
-        }
-
-        const trks = trucksRes.data;
-        if (trks) {
-          setTrucksState(trks.map(t => ({
-            id: t.id, number: t.number || '', date: t.date || '', time: t.time || '',
-            elementIds: (t.element_ids as string[]) || [], comment: t.comment || '',
-            teamId: (t as any).team_id || undefined,
-            transporter: (t as any).transporter || undefined,
-            handlingMeans: (t as any).handling_means as Record<string, string> || {},
-            forcedCategory: (t as any).forced_category || undefined,
-            forcedCategoryReason: (t as any).forced_category_reason || undefined,
-          })));
-        }
-
-        const pls = plansRes.data as any[] | null;
-        if (pls) {
-          setPlansState(pls.map((p: any) => ({
-            id: p.id, name: p.name || '', zones: (p.zones as string[]) || [],
-            productTypes: (p.product_types as string[]) || [], detectedReperes: (p.detected_reperes as string[]) || [],
-            pdfDataUrl: '',
-          })));
-          // Chargement différé des PDF (données lourdes) sans bloquer l'affichage
-          if (pls.length > 0) {
-            void (async () => {
-              const { data: pdfs } = await (supabase.from as any)('plans').select('id, pdf_data_url').eq('project_id', projectId);
-              if (pdfs) {
-                const byId = new Map<string, string>((pdfs as any[]).map((p: any) => [p.id, p.pdf_data_url || '']));
-                setPlansState(prev => prev.map(pl => byId.has(pl.id) ? { ...pl, pdfDataUrl: byId.get(pl.id) || '' } : pl));
-              }
-            })();
-          }
+        setPlansState(planRows.map(planFromRow));
+        // Chargement différé des PDF (données lourdes) sans bloquer l'affichage
+        if (planRows.length > 0) {
+          void (async () => {
+            const pdfs = await fetchAllRows('plans', 'id, pdf_data_url', { filter: byProject });
+            const byId = new Map<string, string>(pdfs.map((p: any) => [p.id, p.pdf_data_url || '']));
+            setPlansState(prev => prev.map(pl => byId.has(pl.id) ? { ...pl, pdfDataUrl: byId.get(pl.id) || '' } : pl));
+          })().catch(() => undefined);
         }
 
         // Load teams
-        const tms = teamsRes.data;
         let firstTeamId: string;
-        if (tms && tms.length > 0) {
-          setTeamsState(tms.map(t => ({
-            id: t.id, projectId: t.project_id, name: t.name, sortOrder: t.sort_order,
-          })));
-          firstTeamId = tms[0].id;
+        if (teamRows.length > 0) {
+          setTeamsState(teamRows.map(teamFromRow));
+          firstTeamId = teamRows[0].id;
         } else {
           // Create default team if none exist
           const defaultTeam: Team = { id: crypto.randomUUID(), projectId, name: 'Équipe 1', sortOrder: 0 };
@@ -182,28 +124,16 @@ export function DeliveryProvider({ children, projectId, token }: DeliveryProvide
           firstTeamId = defaultTeam.id;
         }
 
-        // Load forecast weeks
-        const fw = forecastRes.data;
-        if (fw) {
-          setForecastWeeksState((fw as any[]).map((s: any) => ({
-            id: s.id, projectId: s.project_id, year: s.year, weekNumber: s.week_number,
-            teamIndex: s.team_index ?? 0,
-          })));
-        }
-
+        setForecastWeeksState(forecastRows.map(forecastWeekFromRow));
 
         // Auto-assign unassigned trucks to first team (une seule requête groupée)
-        if (trks) {
-          const unassigned = trks.filter(t => !t.team_id);
-          if (unassigned.length > 0) {
-            const ids = unassigned.map(t => t.id);
-            for (let i = 0; i < ids.length; i += 500) {
-              await supabase.from('trucks').update({ team_id: firstTeamId }).in('id', ids.slice(i, i + 500));
-            }
-            setTrucksState(prev => prev.map(t => t.teamId ? t : { ...t, teamId: firstTeamId }));
+        const ids = truckRows.filter(t => !t.team_id).map(t => t.id);
+        if (ids.length > 0) {
+          for (let i = 0; i < ids.length; i += 500) {
+            await supabase.from('trucks').update({ team_id: firstTeamId }).in('id', ids.slice(i, i + 500));
           }
+          setTrucks(prev => prev.map(t => t.teamId ? t : { ...t, teamId: firstTeamId }));
         }
-
       } catch (err: any) {
         toast.error('Erreur de chargement : ' + err.message);
       } finally {
@@ -211,113 +141,46 @@ export function DeliveryProvider({ children, projectId, token }: DeliveryProvide
       }
     };
     loadData();
-  }, [projectId]);
+  }, [projectId, setTrucks]);
 
   // Realtime subscriptions
   useEffect(() => {
+    const sortTeams = (list: Team[]) => list.sort((a, b) => a.sortOrder - b.sortOrder);
+    /** Applique un changement reçu en direct à une liste, avec la conversion commune de la ligne. */
+    const applyChange = <T extends { id: string }>(payload: any, convert: (row: any) => T) => (prev: T[]): T[] => {
+      if (payload.eventType === 'INSERT') {
+        return prev.some(x => x.id === payload.new.id) ? prev : [...prev, convert(payload.new)];
+      }
+      if (payload.eventType === 'UPDATE') {
+        return prev.map(x => x.id === payload.new.id ? convert(payload.new) : x);
+      }
+      if (payload.eventType === 'DELETE') return prev.filter(x => x.id !== payload.old.id);
+      return prev;
+    };
     const channel = supabase
       .channel(`project-${projectId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'projects', filter: `id=eq.${projectId}` }, (payload) => {
-        if (payload.eventType === 'UPDATE') {
-          const p = payload.new as any;
-          setProjectInfoState({
-            otpNumber: p.otp_number || '', siteName: p.site_name || '',
-            clientName: p.client_name || '', siteAddress: p.site_address || '',
-            conductor: p.conductor || '', subcontractor: p.subcontractor || '',
-            contactName: p.contact_name || '', contactPhone: p.contact_phone || '',
-            businessManager: (p as any).business_manager || '',
-            designManager: p.design_manager ?? null,
-            showSaturdays: p.show_saturdays || false,
-            showSundays: (p as any).show_sundays || false,
-            databaseComplete: (p as any).database_complete || false,
-            databaseComment: (p as any).database_comment || '',
-            supplyOnly: (p as any).supply_only || false,
-            forecastedTransports: ((p as any).forecasted_transports as ForecastedTransport[]) || [],
-            forecastPeriodStart: (p as any).forecast_period_start ?? null,
-            forecastPeriodEnd: (p as any).forecast_period_end ?? null,
-          });
-        }
+        if (payload.eventType === 'UPDATE') setProjectInfoState(projectInfoFromRow(payload.new));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'beam_elements', filter: `project_id=eq.${projectId}` }, (payload) => {
-        if (payload.eventType === 'INSERT') {
-          const e = payload.new as any;
-          setElementsState(prev => {
-            if (prev.some(el => el.id === e.id)) return prev;
-            return [...prev, { id: e.id, repere: e.repere || '', zone: e.zone || '', productType: e.product_type || '', section: e.section || '', length: Number(e.length) || 0, weight: Number(e.weight) || 0, factory: e.factory || '' }];
-          });
-        } else if (payload.eventType === 'UPDATE') {
-          const e = payload.new as any;
-          setElementsState(prev => prev.map(el => el.id === e.id ? { id: e.id, repere: e.repere || '', zone: e.zone || '', productType: e.product_type || '', section: e.section || '', length: Number(e.length) || 0, weight: Number(e.weight) || 0, factory: e.factory || '' } : el));
-        } else if (payload.eventType === 'DELETE') {
-          const e = payload.old as any;
-          setElementsState(prev => prev.filter(el => el.id !== e.id));
-        }
+        setElementsState(applyChange(payload, elementFromRow));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trucks', filter: `project_id=eq.${projectId}` }, (payload) => {
-        if (payload.eventType === 'INSERT') {
-          const t = payload.new as any;
-          setTrucksState(prev => {
-            if (prev.some(tr => tr.id === t.id)) return prev;
-            return [...prev, { id: t.id, number: t.number || '', date: t.date || '', time: t.time || '', elementIds: (t.element_ids as string[]) || [], comment: t.comment || '', teamId: t.team_id || undefined, transporter: (t as any).transporter || undefined, handlingMeans: (t as any).handling_means as Record<string, string> || {}, forcedCategory: (t as any).forced_category || undefined, forcedCategoryReason: (t as any).forced_category_reason || undefined }];
-          });
-        } else if (payload.eventType === 'UPDATE') {
-          const t = payload.new as any;
-          setTrucksState(prev => prev.map(tr => tr.id === t.id ? { id: t.id, number: t.number || '', date: t.date || '', time: t.time || '', elementIds: (t.element_ids as string[]) || [], comment: t.comment || '', teamId: t.team_id || undefined, transporter: (t as any).transporter || undefined, handlingMeans: (t as any).handling_means as Record<string, string> || {}, forcedCategory: (t as any).forced_category || undefined, forcedCategoryReason: (t as any).forced_category_reason || undefined } : tr));
-        } else if (payload.eventType === 'DELETE') {
-          const t = payload.old as any;
-          setTrucksState(prev => prev.filter(tr => tr.id !== t.id));
-        }
+        setTrucks(applyChange(payload, truckFromRow));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plans', filter: `project_id=eq.${projectId}` }, (payload) => {
-        if (payload.eventType === 'INSERT') {
-          const p = payload.new as any;
-          setPlansState(prev => {
-            if (prev.some(pl => pl.id === p.id)) return prev;
-            return [...prev, { id: p.id, name: p.name || '', zones: (p.zones as string[]) || [], productTypes: (p.product_types as string[]) || [], detectedReperes: (p.detected_reperes as string[]) || [], pdfDataUrl: p.pdf_data_url || '' }];
-          });
-        } else if (payload.eventType === 'UPDATE') {
-          const p = payload.new as any;
-          setPlansState(prev => prev.map(pl => pl.id === p.id ? { id: p.id, name: p.name || '', zones: (p.zones as string[]) || [], productTypes: (p.product_types as string[]) || [], detectedReperes: (p.detected_reperes as string[]) || [], pdfDataUrl: p.pdf_data_url || '' } : pl));
-        } else if (payload.eventType === 'DELETE') {
-          const p = payload.old as any;
-          setPlansState(prev => prev.filter(pl => pl.id !== p.id));
-        }
+        setPlansState(applyChange(payload, planFromRow));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `project_id=eq.${projectId}` }, (payload) => {
-        if (payload.eventType === 'INSERT') {
-          const t = payload.new as any;
-          setTeamsState(prev => {
-            if (prev.some(tm => tm.id === t.id)) return prev;
-            return [...prev, { id: t.id, projectId: t.project_id, name: t.name, sortOrder: t.sort_order }].sort((a, b) => a.sortOrder - b.sortOrder);
-          });
-        } else if (payload.eventType === 'UPDATE') {
-          const t = payload.new as any;
-          setTeamsState(prev => prev.map(tm => tm.id === t.id ? { id: t.id, projectId: t.project_id, name: t.name, sortOrder: t.sort_order } : tm).sort((a, b) => a.sortOrder - b.sortOrder));
-        } else if (payload.eventType === 'DELETE') {
-          const t = payload.old as any;
-          setTeamsState(prev => prev.filter(tm => tm.id !== t.id));
-        }
+        setTeamsState(prev => sortTeams(applyChange(payload, teamFromRow)(prev)));
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'forecast_weeks', filter: `project_id=eq.${projectId}` }, (payload) => {
-        const mapRow = (s: any): ForecastWeek => ({
-          id: s.id, projectId: s.project_id, year: s.year, weekNumber: s.week_number,
-          teamIndex: s.team_index ?? 0,
-        });
-        if (payload.eventType === 'INSERT') {
-          const s = payload.new as any;
-          setForecastWeeksState(prev => prev.some(x => x.id === s.id) ? prev : [...prev, mapRow(s)]);
-        } else if (payload.eventType === 'UPDATE') {
-          const s = payload.new as any;
-          setForecastWeeksState(prev => prev.map(x => x.id === s.id ? mapRow(s) : x));
-        } else if (payload.eventType === 'DELETE') {
-          const s = payload.old as any;
-          setForecastWeeksState(prev => prev.filter(x => x.id !== s.id));
-        }
+        setForecastWeeksState(applyChange(payload, forecastWeekFromRow));
       })
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [projectId]);
+  }, [projectId, setTrucks]);
 
   // --- Mutations ---
   const setProjectInfo = useCallback(async (info: ProjectInfo) => {
@@ -385,31 +248,42 @@ export function DeliveryProvider({ children, projectId, token }: DeliveryProvide
 
   const deleteElement = useCallback(async (id: string) => {
     setElementsState(prev => prev.filter(el => el.id !== id));
-    setTrucksState(prev => {
-      const updated = prev.map(t => ({ ...t, elementIds: t.elementIds.filter(eid => eid !== id) }));
-      updated.forEach(t => {
-        if (prev.find(pt => pt.id === t.id)?.elementIds.includes(id)) {
-          supabase.from('trucks').update({ element_ids: t.elementIds }).eq('id', t.id);
-        }
-      });
-      return updated;
-    });
+    // Le produit supprimé est aussi retiré des camions qui le portaient.
+    const affected = trucksRef.current.filter(t => t.elementIds.includes(id))
+      .map(t => ({ id: t.id, elementIds: t.elementIds.filter(eid => eid !== id) }));
+    setTrucks(prev => prev.map(t => ({ ...t, elementIds: t.elementIds.filter(eid => eid !== id) })));
+    await Promise.all(affected.map(t => supabase.from('trucks').update({ element_ids: t.elementIds }).eq('id', t.id)));
     await supabase.from('beam_elements').delete().eq('id', id);
+  }, [setTrucks]);
+
+  /** Contrôle à l'enregistrement : retire les produits déjà chargés dans un autre camion et prévient l'utilisateur. */
+  const keepAssignable = useCallback((truckId: string, elementIds: string[]): string[] => {
+    const { allowed, conflicts } = splitAssignableElements(trucksRef.current, truckId, elementIds);
+    if (conflicts.size === 0) return elementIds;
+    const numbers = [...new Set([...conflicts.values()].map(t => t.number))].join(', ');
+    toast.error(conflicts.size === 1
+      ? `Produit non ajouté : il est déjà chargé dans le camion ${numbers}`
+      : `${conflicts.size} produits non ajoutés : ils sont déjà chargés dans un autre camion (${numbers})`);
+    return allowed;
   }, []);
 
   const addTruck = useCallback(async (truck: Truck) => {
-    setTrucksState(prev => [...prev, truck]);
+    const checked: Truck = { ...truck, elementIds: keepAssignable(truck.id, truck.elementIds) };
+    setTrucks(prev => [...prev, checked]);
     await supabase.from('trucks').insert({
-      id: truck.id, project_id: projectId, number: truck.number,
-      date: truck.date, time: truck.time, element_ids: truck.elementIds,
-      comment: truck.comment || '', team_id: truck.teamId || null,
-      transporter: truck.transporter || '',
-      handling_means: truck.handlingMeans || {},
+      id: checked.id, project_id: projectId, number: checked.number,
+      date: checked.date, time: checked.time, element_ids: checked.elementIds,
+      comment: checked.comment || '', team_id: checked.teamId || null,
+      transporter: checked.transporter || '',
+      handling_means: checked.handlingMeans || {},
     } as any);
-  }, [projectId]);
+  }, [projectId, keepAssignable, setTrucks]);
 
-  const updateTruck = useCallback(async (id: string, updates: Partial<Truck>) => {
-    setTrucksState(prev => prev.map(t => t.id === id ? { ...t, ...updates } : t));
+  const updateTruck = useCallback(async (id: string, changes: Partial<Truck>) => {
+    const updates = changes.elementIds !== undefined
+      ? { ...changes, elementIds: keepAssignable(id, changes.elementIds) }
+      : changes;
+    setTrucks(prev => prev.map(t => t.id === id ? { ...t, ...updates } : t));
     const dbUpdates: any = {};
     if (updates.number !== undefined) dbUpdates.number = updates.number;
     if (updates.date !== undefined) dbUpdates.date = updates.date;
@@ -422,51 +296,38 @@ export function DeliveryProvider({ children, projectId, token }: DeliveryProvide
     if ('forcedCategory' in updates) dbUpdates.forced_category = updates.forcedCategory || null;
     if ('forcedCategoryReason' in updates) dbUpdates.forced_category_reason = updates.forcedCategoryReason || null;
     await supabase.from('trucks').update(dbUpdates).eq('id', id);
-  }, []);
+  }, [keepAssignable, setTrucks]);
 
   const deleteTruck = useCallback(async (id: string) => {
-    setTrucksState(prev => prev.filter(t => t.id !== id));
+    setTrucks(prev => prev.filter(t => t.id !== id));
     await supabase.from('trucks').delete().eq('id', id);
-  }, []);
+  }, [setTrucks]);
 
   const deleteAllTrucks = useCallback(async () => {
-    setTrucksState([]);
+    setTrucks([]);
     await supabase.from('trucks').delete().eq('project_id', projectId);
-  }, [projectId]);
+  }, [projectId, setTrucks]);
+
+  /** Remplace les produits d'un camion ; toute modification des produits annule la catégorie forcée. */
+  const saveTruckElements = useCallback(async (truckId: string, compute: (current: string[]) => string[]) => {
+    const truck = trucksRef.current.find(t => t.id === truckId);
+    if (!truck) return;
+    const elementIds = compute(truck.elementIds);
+    const hadForced = !!truck.forcedCategory;
+    setTrucks(prev => prev.map(t => t.id === truckId
+      ? { ...t, elementIds, forcedCategory: undefined, forcedCategoryReason: undefined } : t));
+    await supabase.from('trucks').update({ element_ids: elementIds, forced_category: null, forced_category_reason: null } as any).eq('id', truckId);
+    if (hadForced) toast.warning('La catégorie forcée a été réinitialisée suite à la modification des produits');
+  }, [setTrucks]);
 
   const addElementsToTruck = useCallback(async (truckId: string, elementIds: string[]) => {
-    let newElementIds: string[] = [];
-    let hadForced = false;
-    setTrucksState(prev => {
-      const updated = prev.map(t => {
-        if (t.id !== truckId) return t;
-        if (t.forcedCategory) hadForced = true;
-        return { ...t, elementIds: [...new Set([...t.elementIds, ...elementIds])], forcedCategory: undefined, forcedCategoryReason: undefined };
-      });
-      const truck = updated.find(t => t.id === truckId);
-      if (truck) newElementIds = truck.elementIds;
-      return updated;
-    });
-    await supabase.from('trucks').update({ element_ids: newElementIds, forced_category: null, forced_category_reason: null } as any).eq('id', truckId);
-    if (hadForced) toast.warning('La catégorie forcée a été réinitialisée suite à la modification des produits');
-  }, []);
+    const allowed = keepAssignable(truckId, elementIds);
+    await saveTruckElements(truckId, current => [...new Set([...current, ...allowed])]);
+  }, [keepAssignable, saveTruckElements]);
 
   const removeElementFromTruck = useCallback(async (truckId: string, elementId: string) => {
-    let newElementIds: string[] = [];
-    let hadForced = false;
-    setTrucksState(prev => {
-      const updated = prev.map(t => {
-        if (t.id !== truckId) return t;
-        if (t.forcedCategory) hadForced = true;
-        return { ...t, elementIds: t.elementIds.filter(eid => eid !== elementId), forcedCategory: undefined, forcedCategoryReason: undefined };
-      });
-      const truck = updated.find(t => t.id === truckId);
-      if (truck) newElementIds = truck.elementIds;
-      return updated;
-    });
-    await supabase.from('trucks').update({ element_ids: newElementIds, forced_category: null, forced_category_reason: null } as any).eq('id', truckId);
-    if (hadForced) toast.warning('La catégorie forcée a été réinitialisée suite à la modification des produits');
-  }, []);
+    await saveTruckElements(truckId, current => current.filter(eid => eid !== elementId));
+  }, [saveTruckElements]);
 
   const getElementById = useCallback((id: string) => elements.find(el => el.id === id), [elements]);
   const getTruckElements = useCallback((truckId: string) => {
@@ -524,15 +385,14 @@ export function DeliveryProvider({ children, projectId, token }: DeliveryProvide
 
   const deleteTeam = useCallback(async (id: string) => {
     setTeamsState(prev => prev.filter(t => t.id !== id));
-    // Unassign trucks from this team
-    setTrucksState(prev => {
-      const updated = prev.map(t => t.teamId === id ? { ...t, teamId: undefined } : t);
-      updated.filter(t => t.teamId === undefined && prev.find(pt => pt.id === t.id)?.teamId === id)
-        .forEach(t => supabase.from('trucks').update({ team_id: null } as any).eq('id', t.id));
-      return updated;
-    });
+    // Les camions de l'équipe supprimée ne sont plus rattachés à aucune équipe
+    const truckIds = trucksRef.current.filter(t => t.teamId === id).map(t => t.id);
+    setTrucks(prev => prev.map(t => t.teamId === id ? { ...t, teamId: undefined } : t));
+    for (let i = 0; i < truckIds.length; i += 500) {
+      await supabase.from('trucks').update({ team_id: null } as any).in('id', truckIds.slice(i, i + 500));
+    }
     await supabase.from('teams').delete().eq('id', id);
-  }, []);
+  }, [setTrucks]);
 
   // Forecast week mutations (single team only)
   const toggleForecastWeek = useCallback(async (year: number, weekNumber: number) => {

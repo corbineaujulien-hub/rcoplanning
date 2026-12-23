@@ -1,7 +1,6 @@
 import { buildFileName } from '@/utils/fileNames';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { format } from 'date-fns';
 import XLSX from 'xlsx-js-style';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/context/AuthContext';
@@ -13,9 +12,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import CautionMultiFilter from '@/components/delivery/CautionMultiFilter';
 import { ArrowLeft, ArrowUpDown, BarChart3, FileSpreadsheet, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
-import { AdvStatus, AdvCautionCustom, CAUTION_STATUSES, DEMARCHE_LABELS, getDefaultAdv, getStatusColor } from '@/utils/adv';
+import { AdvStatus, AdvCautionCustom, ADV_CAUTION_COLUMNS, ADV_STATUS_COLUMNS, CAUTION_STATUSES, DEMARCHE_LABELS, getDefaultAdv, getStatusColor } from '@/utils/adv';
+import { fetchAllRows } from '@/utils/fetchAll';
+import { fetchProjectTokens } from '@/utils/accessLinks';
 import { updateCautionStatus } from '@/utils/cautionStatus';
-import { buildCautionsWorkbook, CautionExportRow, CautionTracking, emptyTracking, fetchPaginated, isOverdue, previewCautionTransition, TRACKING_COLUMNS, VISIBLE_CAUTION_STATUSES } from '@/utils/cautionTracking';
+import { buildCautionsWorkbook, CautionExportRow, CautionTracking, emptyTracking, isOverdue, previewCautionTransition, TRACKING_COLUMNS, VISIBLE_CAUTION_STATUSES } from '@/utils/cautionTracking';
 import { notifyAdvChanged, subscribeAdvChanged } from '@/utils/advSync';
 
 const sb = supabase as any;
@@ -32,7 +33,7 @@ export default function AdvCautions() {
   const [advs, setAdvs] = useState<AdvStatus[]>([]);
   const [custom, setCustom] = useState<AdvCautionCustom[]>([]);
   const [tracking, setTracking] = useState<CautionTracking[]>([]);
-  const [links, setLinks] = useState<{ project_id: string; token: string }[]>([]);
+  const [linkMap, setLinkMap] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState('');
@@ -51,14 +52,14 @@ export default function AdvCautions() {
     const version = ++loadVersion.current;
     try {
       const [p, a, c, t, l] = await Promise.all([
-        fetchPaginated<ProjectRow>(() => sb.from('projects').select('id, otp_number, site_name, archived, supply_only').order('id')),
-        fetchPaginated<AdvStatus>(() => sb.from('adv_status').select('id, project_id, compte_client, garantie_sfac, contrat_client, caution_rg, contrat_st, garantie_paiement_st, dast, commentaire').order('id')),
-        fetchPaginated<AdvCautionCustom>(() => sb.from('adv_cautions_custom').select('id, project_id, nom, statut').order('id')),
-        fetchPaginated<CautionTracking>(() => sb.from('adv_caution_tracking').select(TRACKING_COLUMNS).order('id')),
-        fetchPaginated<{ project_id: string; token: string }>(() => sb.from('project_access_links').select('project_id, token').order('id')),
+        fetchAllRows<ProjectRow>('projects', 'id, otp_number, site_name, archived, supply_only'),
+        fetchAllRows<AdvStatus>('adv_status', ADV_STATUS_COLUMNS),
+        fetchAllRows<AdvCautionCustom>('adv_cautions_custom', ADV_CAUTION_COLUMNS),
+        fetchAllRows<CautionTracking>('adv_caution_tracking', TRACKING_COLUMNS),
+        fetchProjectTokens(),
       ]);
       if (version !== loadVersion.current) return;
-      setProjects(p); setAdvs(a); setCustom(c); setTracking(t); setLinks(l); setFailed(false);
+      setProjects(p); setAdvs(a); setCustom(c); setTracking(t); setLinkMap(l); setFailed(false);
     } catch { setFailed(true); toast.error('Impossible de charger le suivi des cautions'); }
     finally { setLoading(false); }
   }, []);
@@ -74,7 +75,6 @@ export default function AdvCautions() {
   const rows = useMemo<Row[]>(() => {
     const advMap = new Map(advs.map(a => [a.project_id, a]));
     const trackingMap = new Map(tracking.map(t => [`${t.project_id}:${t.caution_key}`, t]));
-    const linkMap = new Map(links.map(l => [l.project_id, l.token]));
     const customMap = new Map<string, AdvCautionCustom[]>();
     custom.forEach(c => customMap.set(c.project_id, [...(customMap.get(c.project_id) || []), c]));
     return projects.flatMap(p => {
@@ -89,7 +89,7 @@ export default function AdvCautions() {
         statut: c.statut, archived: p.archived, token: linkMap.get(p.id),
       }));
     });
-  }, [projects, advs, custom, tracking, links, pending]);
+  }, [projects, advs, custom, tracking, linkMap, pending]);
 
   const matches = (r: Row, omit = '') => {
     if (search && !r.chantier.toLocaleLowerCase().includes(search.toLocaleLowerCase())) return false;

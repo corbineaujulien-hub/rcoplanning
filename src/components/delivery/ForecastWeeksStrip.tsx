@@ -71,7 +71,7 @@ export function buildSlidingStripMonths(
     }
     const owner = Object.values(counts).sort((a, b) => b.n - a.n)[0];
     const info = getISOWeekInfo(cur);
-    const target = months.find((m, i) => {
+    const target = months.find((_month, i) => {
       const dt = new Date(startMonth.getFullYear(), startMonth.getMonth() + i, 1);
       return dt.getFullYear() === owner.y && dt.getMonth() === owner.m;
     });

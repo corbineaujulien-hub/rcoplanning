@@ -1,6 +1,8 @@
 import { parseLocalDate, toLocalISODate, writeExcelDateCell } from './dates';
-import { addYears, format } from 'date-fns';
+import { addYears } from 'date-fns';
 import XLSX from 'xlsx-js-style';
+import { ADV_STATUS, CAUTION_DATE_STATUSES } from './adv';
+import { STATUS_RED, excelColor } from './colors';
 
 export interface CautionTracking {
   id?: string;
@@ -13,7 +15,7 @@ export interface CautionTracking {
   commentaire: string;
 }
 export const TRACKING_COLUMNS = 'id, project_id, caution_key, date_demande, date_obtention, date_echeance, echeance_manuelle, commentaire';
-export const VISIBLE_CAUTION_STATUSES = ['À demander', 'Demandée', 'Obtenue'];
+export const VISIBLE_CAUTION_STATUSES: string[] = [ADV_STATUS.A_DEMANDER, ADV_STATUS.DEMANDEE, ADV_STATUS.OBTENUE];
 export function automaticExpiry(date: string | null): string | null {
   return date ? toLocalISODate(addYears(parseLocalDate(date), 1)) : null;
 }
@@ -25,13 +27,13 @@ export function emptyTracking(project_id: string, caution_key: string): CautionT
 }
 /** Preview only: persisted dates remain owned by the database triggers. */
 export function previewCautionTransition(row: CautionTracking, status: string, today = toLocalISODate(new Date())): CautionTracking {
-  if (status === 'À demander' || status === 'Non nécessaire') {
+  if ((CAUTION_DATE_STATUSES.reset as readonly string[]).includes(status)) {
     return { ...row, date_demande: null, date_obtention: null, date_echeance: null, echeance_manuelle: false };
   }
-  if (status === 'Demandée') {
+  if (status === CAUTION_DATE_STATUSES.requested) {
     return { ...row, date_demande: row.date_demande || today, date_obtention: null, date_echeance: null, echeance_manuelle: false };
   }
-  if (status === 'Obtenue') {
+  if (status === CAUTION_DATE_STATUSES.obtained) {
     const date_obtention = row.date_obtention || today;
     return { ...row, date_obtention, date_echeance: row.echeance_manuelle ? row.date_echeance : automaticExpiry(date_obtention) };
   }
@@ -57,7 +59,7 @@ export function buildCautionsWorkbook(rows: CautionExportRow[]) {
     if (!date) return;
     const address = XLSX.utils.encode_cell({ r: i + 1, c: 3 + k });
     writeExcelDateCell(ws, address, date);
-    if (k === 2 && isOverdue(date)) ws[address].s = { ...ws[address].s, font: { color: { rgb: 'DC2626' }, bold: true } };
+    if (k === 2 && isOverdue(date)) ws[address].s = { ...ws[address].s, font: { color: { rgb: excelColor(STATUS_RED) }, bold: true } };
   }));
   ws['!autofilter'] = { ref: `A1:H${rows.length + 1}` };
   ws['!cols'] = [34, 30, 16, 19, 19, 19, 44, 18].map(wch => ({ wch }));
@@ -65,12 +67,3 @@ export function buildCautionsWorkbook(rows: CautionExportRow[]) {
   return wb;
 }
 
-export async function fetchPaginated<T>(builder: () => any): Promise<T[]> {
-  const rows: T[] = [];
-  for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await builder().range(offset, offset + 999);
-    if (error) throw error;
-    rows.push(...(data || []));
-    if (!data || data.length < 1000) return rows;
-  }
-}

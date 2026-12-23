@@ -1,16 +1,18 @@
+import { BRAND_LIGHT_BLUE, BRAND_NAVY, WHITE, excelColor } from '@/utils/colors';
+import { NO_VALUE } from '@/utils/constants';
 import { normalizeProductType } from '@/utils/productTypes';
 import { parseLocalDate, formatDateFR, writeExcelDateCell } from '@/utils/dates';
 import { buildFileName, chantierFileLabel } from '@/utils/fileNames';
 import { useState, useRef, useMemo } from 'react';
 import { useDelivery } from '@/context/DeliveryContext';
-import { BeamElement, Plan, PRODUCT_TYPES, TRANSPORT_CATEGORIES } from '@/types/delivery';
+import { BeamElement, Plan, PRODUCT_TYPES } from '@/types/delivery';
 import { getTruckCategoryLabel } from '@/utils/transportUtils';
 import { Button } from '@/components/ui/button';
 import { DebouncedInput } from '@/components/ui/debounced-input';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -18,7 +20,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Upload, Plus, Trash2, Database, Filter, FileDown, RefreshCw, FileText, X, Loader2, Download } from 'lucide-react';
+import { Upload, Plus, Trash2, Database, Filter, FileDown, RefreshCw, FileText, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import XLSX from 'xlsx-js-style';
 import { format } from 'date-fns';
@@ -116,7 +118,7 @@ function ColumnFilter({ column, values, filters, setFilters, labelFn }: {
 }
 
 export default function DatabaseTab() {
-  const { elements, setElements, addElements, updateElement, deleteElement, plans, addPlan, updatePlan, deletePlan, trucks, projectInfo, setProjectInfo, getTruckElements, teams, projectId } = useDelivery();
+  const { elements, setElements, addElements, updateElement, deleteElement, plans, addPlan, updatePlan, deletePlan, trucks, projectInfo, setProjectInfo, getTruckElements, teams } = useDelivery();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const [importMode, setImportMode] = useState<'overwrite' | 'update' | null>(null);
@@ -126,7 +128,6 @@ export default function DatabaseTab() {
 
   // Duplicate detection state
   const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
-  const [pendingNew, setPendingNew] = useState<BeamElement[]>([]);
   const [duplicates, setDuplicates] = useState<{ existing: BeamElement; incoming: BeamElement }[]>([]);
 
   // Manual add form state
@@ -240,7 +241,6 @@ export default function DatabaseTab() {
 
     if (dupes.length > 0) {
       setDuplicates(dupes);
-      setPendingNew(fresh);
       setDuplicateDialogOpen(true);
     }
   };
@@ -258,7 +258,6 @@ export default function DatabaseTab() {
     });
     setDuplicateDialogOpen(false);
     setDuplicates([]);
-    setPendingNew([]);
   };
 
   const handleAddManual = () => {
@@ -402,18 +401,18 @@ export default function DatabaseTab() {
         if (vals.size === 0) continue;
         if (col === 'truckNumber') {
           const info = elementTruckMap.get(el.id);
-          const elVal = info ? info.number : '__none__';
+          const elVal = info ? info.number : NO_VALUE;
           if (!vals.has(elVal)) return false;
         } else if (col === 'truckDate') {
           const info = elementTruckMap.get(el.id);
-          if (vals.has('__none__') && !info) continue;
+          if (vals.has(NO_VALUE) && !info) continue;
           if (!info) return false;
           const dateFormatted = formatTruckDate(info.date);
           const monthLabel = getMonthLabel(info.date);
           // Check if any selected value matches (exact date, month, or __none__)
           let match = false;
           for (const v of vals) {
-            if (v === '__none__' && !info) { match = true; break; }
+            if (v === NO_VALUE && !info) { match = true; break; }
             if (v === dateFormatted) { match = true; break; }
             if (v.startsWith('month:') && v.slice(6) === monthLabel) { match = true; break; }
           }
@@ -434,17 +433,17 @@ export default function DatabaseTab() {
         if (vals.size === 0 || col === excludeCol) continue;
         if (col === 'truckNumber') {
           const info = elementTruckMap.get(el.id);
-          const elVal = info ? info.number : '__none__';
+          const elVal = info ? info.number : NO_VALUE;
           if (!vals.has(elVal)) return false;
         } else if (col === 'truckDate') {
           const info = elementTruckMap.get(el.id);
-          if (vals.has('__none__') && !info) continue;
+          if (vals.has(NO_VALUE) && !info) continue;
           if (!info) return false;
           const dateFormatted = formatTruckDate(info.date);
           const monthLabel = getMonthLabel(info.date);
           let match = false;
           for (const v of vals) {
-            if (v === '__none__' && !info) { match = true; break; }
+            if (v === NO_VALUE && !info) { match = true; break; }
             if (v === dateFormatted) { match = true; break; }
             if (v.startsWith('month:') && v.slice(6) === monthLabel) { match = true; break; }
           }
@@ -476,7 +475,7 @@ export default function DatabaseTab() {
     const source = getElementsExcludingFilter('truckNumber');
     const vals: string[] = [];
     const hasUnloaded = source.some(el => !elementTruckMap.has(el.id));
-    if (hasUnloaded) vals.push('__none__');
+    if (hasUnloaded) vals.push(NO_VALUE);
     const numbers = new Set<string>();
     source.forEach(el => {
       const info = elementTruckMap.get(el.id);
@@ -490,7 +489,7 @@ export default function DatabaseTab() {
     const source = getElementsExcludingFilter('truckDate');
     const vals: string[] = [];
     const hasUnscheduled = source.some(el => !elementTruckMap.has(el.id));
-    if (hasUnscheduled) vals.push('__none__');
+    if (hasUnscheduled) vals.push(NO_VALUE);
     const dates = new Set<string>();
     const months = new Set<string>();
     source.forEach(el => {
@@ -590,7 +589,7 @@ export default function DatabaseTab() {
 
     // Style de la ligne de sous-totaux (fond #dbeafe, gras)
     const subtotalStyle = {
-      fill: { patternType: 'solid', fgColor: { rgb: 'DBEAFE' } },
+      fill: { patternType: 'solid', fgColor: { rgb: excelColor(BRAND_LIGHT_BLUE) } },
       font: { bold: true, sz: 10 },
     };
     for (let c = 0; c < nCols; c++) {
@@ -601,8 +600,8 @@ export default function DatabaseTab() {
 
     // Style de la ligne d'en-têtes (fond #1e3a5f, texte blanc gras)
     const headerStyle = {
-      fill: { patternType: 'solid', fgColor: { rgb: '1E3A5F' } },
-      font: { bold: true, sz: 10, color: { rgb: 'FFFFFF' } },
+      fill: { patternType: 'solid', fgColor: { rgb: excelColor(BRAND_NAVY) } },
+      font: { bold: true, sz: 10, color: { rgb: excelColor(WHITE) } },
     };
     for (let c = 0; c < nCols; c++) {
       const addr = XLSX.utils.encode_cell({ r: 1, c });
@@ -815,10 +814,10 @@ export default function DatabaseTab() {
                     <span className="flex items-center">Usine <ColumnFilter column="factory" values={filterValues.factory} filters={filters} setFilters={setFilters} /></span>
                   </TableHead>
                   <TableHead className="w-28 bg-muted/30">
-                    <span className="flex items-center">N° Camion <ColumnFilter column="truckNumber" values={truckNumberFilterValues} filters={filters} setFilters={setFilters} labelFn={v => v === '__none__' ? 'Non chargé' : v} /></span>
+                    <span className="flex items-center">N° Camion <ColumnFilter column="truckNumber" values={truckNumberFilterValues} filters={filters} setFilters={setFilters} labelFn={v => v === NO_VALUE ? 'Non chargé' : v} /></span>
                   </TableHead>
                   <TableHead className="w-32 bg-muted/30">
-                    <span className="flex items-center">Date Camion <ColumnFilter column="truckDate" values={truckDateFilterValues} filters={filters} setFilters={setFilters} labelFn={v => v === '__none__' ? 'Non programmé' : v.startsWith('month:') ? `📅 ${v.slice(6)}` : v} /></span>
+                    <span className="flex items-center">Date Camion <ColumnFilter column="truckDate" values={truckDateFilterValues} filters={filters} setFilters={setFilters} labelFn={v => v === NO_VALUE ? 'Non programmé' : v.startsWith('month:') ? `📅 ${v.slice(6)}` : v} /></span>
                   </TableHead>
                   <TableHead className="w-16"></TableHead>
                 </TableRow>
@@ -1022,7 +1021,7 @@ export default function DatabaseTab() {
       </Dialog>
 
       {/* Duplicate Comparison Dialog */}
-      <Dialog open={duplicateDialogOpen} onOpenChange={(open) => { if (!open) { setDuplicateDialogOpen(false); setDuplicates([]); setPendingNew([]); } }}>
+      <Dialog open={duplicateDialogOpen} onOpenChange={(open) => { if (!open) { setDuplicateDialogOpen(false); setDuplicates([]); } }}>
         <DialogContent className="w-fit max-w-[95vw]">
           <DialogHeader>
             <DialogTitle>Repères en doublon détectés</DialogTitle>
@@ -1073,7 +1072,7 @@ export default function DatabaseTab() {
             </Table>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setDuplicateDialogOpen(false); setDuplicates([]); setPendingNew([]); }}>
+            <Button variant="outline" onClick={() => { setDuplicateDialogOpen(false); setDuplicates([]); }}>
               Annuler
             </Button>
             <Button onClick={handleOverwriteDuplicates}>

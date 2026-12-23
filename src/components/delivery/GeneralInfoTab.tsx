@@ -1,6 +1,7 @@
+import { NO_VALUE } from '@/utils/constants';
 import { SUPPLY_ONLY_LABEL, UNASSIGNED_CONDUCTOR, UNASSIGNED_POSEUR } from '@/utils/supplyOnly';
 import { parseLocalDate, today as getToday } from '@/utils/dates';
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { isoWeekMonday } from '@/utils/isoWeek';
 import { useDelivery } from '@/context/DeliveryContext';
 import { CONDUCTORS, SUBCONTRACTORS, BUSINESS_MANAGERS, DESIGN_MANAGERS, Team, ForecastedTransport, FORECAST_TRANSPORT_CATEGORIES, ForecastTransportCategory, FORECAST_PRODUCT_TYPES } from '@/types/delivery';
@@ -14,7 +15,6 @@ import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Building2, User, Phone, MapPin, FileText, HardHat, Calendar, Users, Plus, Trash2, Pencil, Check, X, CalendarDays, Truck as TruckIcon } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import ForecastWeeksStrip from '@/components/delivery/ForecastWeeksStrip';
 import ForecastHistoryDialog from '@/components/delivery/ForecastHistoryDialog';
 import { ForecastSnapshotWeek } from '@/hooks/useForecastHistory';
@@ -101,14 +101,14 @@ export default function GeneralInfoTab() {
             <div className="flex flex-wrap gap-2 min-w-0">
             <div className="w-56 max-w-full">
               <Select
-                value={projectInfo.businessManager ? projectInfo.businessManager : '__none__'}
-                onValueChange={v => update('businessManager', v === '__none__' ? '' : v)}
+                value={projectInfo.businessManager ? projectInfo.businessManager : NO_VALUE}
+                onValueChange={v => update('businessManager', v === NO_VALUE ? '' : v)}
               >
                 <SelectTrigger className="h-9" aria-label="Chargé d'affaires">
                   <SelectValue placeholder="— Chargé d'affaires —" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__none__">— Chargé d'affaires —</SelectItem>
+                  <SelectItem value={NO_VALUE}>— Chargé d'affaires —</SelectItem>
                   {BUSINESS_MANAGERS.map(m => (
                     <SelectItem key={m} value={m}>{m}</SelectItem>
                   ))}
@@ -116,12 +116,12 @@ export default function GeneralInfoTab() {
               </Select>
             </div>
             <div className="w-56 max-w-full">
-              <Select value={projectInfo.designManager || '__none__'} onValueChange={v => update('designManager', v === '__none__' ? null : v)}>
+              <Select value={projectInfo.designManager || NO_VALUE} onValueChange={v => update('designManager', v === NO_VALUE ? null : v)}>
                 <SelectTrigger className="h-9" aria-label="Chargé d'études">
                   <SelectValue placeholder="— Chargé d'études —" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__none__">— Chargé d'études —</SelectItem>
+                  <SelectItem value={NO_VALUE}>— Chargé d'études —</SelectItem>
                   {DESIGN_MANAGERS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
                 </SelectContent>
               </Select>
@@ -144,12 +144,12 @@ export default function GeneralInfoTab() {
               <Input value={getProjectInfoDisplayCDT(projectInfo)} disabled />
             ) : (
             <Select
-              value={projectInfo.conductor ? projectInfo.conductor : '__unassigned__'}
-              onValueChange={v => update('conductor', v === '__unassigned__' ? '' : v)}
+              value={projectInfo.conductor ? projectInfo.conductor : NO_VALUE}
+              onValueChange={v => update('conductor', v === NO_VALUE ? '' : v)}
             >
               <SelectTrigger><SelectValue placeholder="Sélectionner un conducteur" /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="__unassigned__">{UNASSIGNED_CONDUCTOR}</SelectItem>
+                <SelectItem value={NO_VALUE}>{UNASSIGNED_CONDUCTOR}</SelectItem>
                 {CONDUCTORS.map(c => (
                   <SelectItem key={c.name} value={`${c.name} – ${c.phone}`}>
                     {c.name} – {c.phone}
@@ -165,12 +165,12 @@ export default function GeneralInfoTab() {
               <Input value={SUPPLY_ONLY_LABEL} disabled />
             ) : (
             <Select
-              value={projectInfo.subcontractor ? projectInfo.subcontractor : '__unassigned__'}
-              onValueChange={v => update('subcontractor', v === '__unassigned__' ? '' : v)}
+              value={projectInfo.subcontractor ? projectInfo.subcontractor : NO_VALUE}
+              onValueChange={v => update('subcontractor', v === NO_VALUE ? '' : v)}
             >
               <SelectTrigger><SelectValue placeholder="Sélectionner un sous-traitant" /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="__unassigned__">{UNASSIGNED_POSEUR}</SelectItem>
+                <SelectItem value={NO_VALUE}>{UNASSIGNED_POSEUR}</SelectItem>
                 {SUBCONTRACTORS.map(s => (
                   <SelectItem key={s} value={s}>{s}</SelectItem>
                 ))}
@@ -468,9 +468,9 @@ function ForecastedTransportsCard({
                   </td>
                   <td className="p-1 text-left">
                     <Select
-                      value={t.productType || '__none__'}
+                      value={t.productType || NO_VALUE}
                       onValueChange={v => {
-                        const val = v === '__none__' ? '' : v;
+                        const val = v === NO_VALUE ? '' : v;
                         const next = draft.map((d, i) => i === idx ? { ...d, productType: val } : d);
                         setDraft(next);
                         onChange(next);
@@ -478,7 +478,7 @@ function ForecastedTransportsCard({
                     >
                       <SelectTrigger className="h-8 text-xs w-full text-left justify-start"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="__none__">— Non précisé —</SelectItem>
+                        <SelectItem value={NO_VALUE}>— Non précisé —</SelectItem>
                         {FORECAST_PRODUCT_TYPES.map(p => (
                           <SelectItem key={p} value={p}>{p}</SelectItem>
                         ))}

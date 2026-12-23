@@ -57,6 +57,13 @@
       "when": 1798045985022,
       "tag": "0007_progress_summary_paris_date",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798047878212,
+      "tag": "0008_one_access_link_per_project",
+      "breakpoints": true
     }
   ]
 }

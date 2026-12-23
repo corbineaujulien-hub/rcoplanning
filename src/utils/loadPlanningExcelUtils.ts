@@ -1,6 +1,6 @@
 import { extractDepartement } from './departement';
 import { buildFileName } from './fileNames';
-import * as XLSX from 'xlsx';
+import XLSX from 'xlsx-js-style';
 import { ISOWeek } from './loadPlanningUtils';
 
 interface ProjectComputedLite {
