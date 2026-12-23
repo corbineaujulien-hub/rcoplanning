@@ -1,3 +1,4 @@
+import { ceilStable } from './loadPlanningUtils';
 import { extractDepartement } from './departement';
 import { buildFileName } from './fileNames';
 import XLSX from 'xlsx-js-style';
@@ -27,7 +28,7 @@ function buildLoadSheet(
   _ceil = false,
 ): any[][] {
   const header = ['', ...weeks.map(w => w.label), 'Total'];
-  const fmt = (v: number) => v ? Math.ceil(v) : '';
+  const fmt = (v: number) => v ? ceilStable(v) : '';
   const data = rows.map(r => {
     const total = weeks.reduce((s, w) => s + (r.perWeek[w.key] || 0), 0);
     return [r.key, ...weeks.map(w => fmt(r.perWeek[w.key] || 0)), fmt(total)];
@@ -51,9 +52,9 @@ export async function exportLoadPlanningExcel(args: ExportArgs) {
       ...weeks.map(w => {
         const c = cp.weeks[w.key];
         if (!c || !c.count) return '';
-        return Math.ceil(c.count);
+        return ceilStable(c.count);
       }),
-      total ? Math.ceil(total) : '',
+      total ? ceilStable(total) : '',
     ];
   });
   const wsGantt = XLSX.utils.aoa_to_sheet([ganttHeader, ...ganttRows]);

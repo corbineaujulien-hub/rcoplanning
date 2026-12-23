@@ -24,7 +24,7 @@ import {
   FORECAST_PRODUCT_TYPES, getForecastType,
 } from '@/types/delivery';
 import {
-  getWeeksBetween, getWeekKeyForDate, getPoseurColor, UNASSIGNED_POSEUR,
+  getWeeksBetween, getWeekKeyForDate, getPoseurColor, UNASSIGNED_POSEUR, ceilStable,
   ISOWeek,
 } from '@/utils/loadPlanningUtils';
 import { SUPPLY_ONLY_LABEL, SUPPLY_ONLY_COLOR, getDisplayCDT, getDisplayPoseur, getFilterCDT, UNASSIGNED_CDE, getDesignManagerFilterKey, matchesDesignManagerFilter, retainAvailableDesignManagers } from '@/utils/supplyOnly';
@@ -1088,7 +1088,7 @@ function LoadSummary({
 }) {
   const fmt = (v: number) => {
     if (!v) return '';
-    return ceil ? Math.ceil(v) : Math.round(v * 10) / 10;
+    return ceil ? ceilStable(v) : Math.round(v * 10) / 10;
   };
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const toggle = (k: string) =>
@@ -1194,7 +1194,7 @@ function LoadSummary({
                               v = cell.count;
                             }
                           }
-                          const subVal = v ? Math.ceil(v) : '';
+                          const subVal = v ? ceilStable(v) : '';
                           return (
                             <td key={w.key} className={`p-1 border-b text-center ${w.key === todayKey ? 'bg-accent/10' : ''}`}>
                               {subVal}
@@ -1202,7 +1202,7 @@ function LoadSummary({
                           );
                         })}
                         <td className="sticky right-0 bg-muted/30 z-10 p-1 border-b border-l text-center font-semibold">
-                          {subTotal ? Math.ceil(subTotal) : ''}
+                          {subTotal ? ceilStable(subTotal) : ''}
                         </td>
                       </tr>
                     );
@@ -1473,10 +1473,10 @@ function GanttView({
                           >
                             {isForecast ? (
                               <span style={{ background: 'rgba(255,255,255,0.75)', padding: '1px 3px', borderRadius: 2 }}>
-                                {Math.ceil(v)}
+                                {ceilStable(v)}
                               </span>
                             ) : (
-                              <>{Math.ceil(v)}</>
+                              <>{ceilStable(v)}</>
                             )}
                           </div>
                         )}
@@ -1484,7 +1484,7 @@ function GanttView({
                     );
                   })}
                   <td className="sticky right-0 bg-background z-10 p-1 border-b border-l text-center font-bold">
-                    {projectTotal > 0 ? Math.ceil(projectTotal) : ''}
+                    {projectTotal > 0 ? ceilStable(projectTotal) : ''}
                   </td>
                 </tr>
               );
@@ -1505,12 +1505,12 @@ function GanttView({
                     const v = totals[w.key];
                     return (
                       <td key={w.key} className="p-1 border-t text-center" style={heatStyle(v, max)}>
-                        {v ? Math.ceil(v) : ''}
+                        {v ? ceilStable(v) : ''}
                       </td>
                     );
                   })}
                   <td className="sticky right-0 bg-muted/40 z-10 p-1 border-t border-l text-center">
-                    {grandTotal ? Math.ceil(grandTotal) : ''}
+                    {grandTotal ? ceilStable(grandTotal) : ''}
                   </td>
                 </tr>
               );

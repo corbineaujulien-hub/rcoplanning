@@ -200,3 +200,16 @@ describe('Semaines à venir (sélection par défaut des exports)', () => {
     expect(isUpcomingWeek({ year: 2026, weekNumber: 51 }, today)).toBe(false);
   });
 });
+
+describe('Arrondi des nombres de camions', () => {
+  it('le total ne dépend pas de l\'ordre d\'addition', async () => {
+    const { ceilStable } = await import('@/utils/loadPlanningUtils');
+    const parts = [0.1, 0.2, 0.7, 84]; // 85 exactement
+    const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
+    expect(ceilStable(sum(parts))).toBe(85);
+    expect(ceilStable(sum([...parts].reverse()))).toBe(85);
+    expect(ceilStable(85.0000000001)).toBe(85);
+    expect(ceilStable(85.2)).toBe(86);
+    expect(ceilStable(0.4)).toBe(1);
+  });
+});

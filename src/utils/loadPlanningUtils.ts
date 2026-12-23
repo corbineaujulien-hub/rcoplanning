@@ -79,3 +79,11 @@ export function getPoseurColor(poseur: string | null | undefined): string {
   if (POSEUR_COLOR_OVERRIDES[poseur]) return POSEUR_COLOR_OVERRIDES[poseur];
   return POSEUR_PALETTE[hashStr(poseur) % POSEUR_PALETTE.length];
 }
+
+/**
+ * Arrondi à l'entier supérieur des nombres de camions, insensible aux résidus de calcul
+ * (85,0000000001 reste 85) : le résultat ne dépend pas de l'ordre d'addition des chantiers.
+ */
+export function ceilStable(value: number): number {
+  return Math.ceil(Math.round(value * 1e6) / 1e6);
+}

@@ -1,3 +1,4 @@
+import { ceilStable } from './loadPlanningUtils';
 import { BRAND_NAVY, rgbColor } from './colors';
 import { SUPPLY_ONLY_LABEL } from './supplyOnly';
 import { formatDateFR } from './dates';
@@ -88,11 +89,11 @@ export async function exportLoadPlanningPdf(args: ExportArgs) {
       weeks.forEach((w, i) => {
         const v = r.perWeek[w.key] || 0;
         total += v;
-        if (v) doc.text(String(Math.ceil(v)), margin + labelW + i * colW + colW / 2, y, { align: 'center' });
+        if (v) doc.text(String(ceilStable(v)), margin + labelW + i * colW + colW / 2, y, { align: 'center' });
       });
       if (total) {
         doc.setFont('helvetica', 'bold');
-        doc.text(String(Math.ceil(total)), margin + labelW + weeks.length * colW + colW / 2, y, { align: 'center' });
+        doc.text(String(ceilStable(total)), margin + labelW + weeks.length * colW + colW / 2, y, { align: 'center' });
         doc.setFont('helvetica', 'normal');
       }
       y += 3.2;
@@ -131,12 +132,12 @@ export async function exportLoadPlanningPdf(args: ExportArgs) {
       if (isForecast) doc.setFillColor(Math.min(r + 60, 255), Math.min(g + 60, 255), Math.min(b + 60, 255));
       doc.rect(x + 0.3, y, colW - 0.6, 3, 'F');
       doc.setTextColor(255, 255, 255);
-      doc.text(String(Math.ceil(cell.count)), x + colW / 2, y + 2, { align: 'center' });
+      doc.text(String(ceilStable(cell.count)), x + colW / 2, y + 2, { align: 'center' });
       doc.setTextColor(0, 0, 0);
     });
     if (total) {
       doc.setFont('helvetica', 'bold');
-      doc.text(String(Math.ceil(total)), margin + labelW + weeks.length * colW + colW / 2, y + 2, { align: 'center' });
+      doc.text(String(ceilStable(total)), margin + labelW + weeks.length * colW + colW / 2, y + 2, { align: 'center' });
       doc.setFont('helvetica', 'normal');
     }
     y += 4;
