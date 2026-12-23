@@ -1,7 +1,7 @@
 import { NO_VALUE } from '@/utils/constants';
 import { SUPPLY_ONLY_LABEL, UNASSIGNED_CONDUCTOR, UNASSIGNED_POSEUR } from '@/utils/supplyOnly';
 import { parseLocalDate, today as getToday } from '@/utils/dates';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { isoWeekMonday } from '@/utils/isoWeek';
 import { useDelivery } from '@/context/DeliveryContext';
 import { CONDUCTORS, SUBCONTRACTORS, BUSINESS_MANAGERS, DESIGN_MANAGERS, Team, ForecastedTransport, FORECAST_TRANSPORT_CATEGORIES, ForecastTransportCategory, FORECAST_PRODUCT_TYPES } from '@/types/delivery';
@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Building2, User, Phone, MapPin, FileText, HardHat, Calendar, Users, Plus, Trash2, Pencil, Check, X, CalendarDays, Truck as TruckIcon } from 'lucide-react';
 import ForecastWeeksStrip from '@/components/delivery/ForecastWeeksStrip';
 import ForecastHistoryDialog from '@/components/delivery/ForecastHistoryDialog';
+import LocationCard from '@/components/delivery/LocationCard';
 import { ForecastSnapshotWeek } from '@/hooks/useForecastHistory';
 
 export default function GeneralInfoTab() {
@@ -24,8 +25,11 @@ export default function GeneralInfoTab() {
     projectInfo, setProjectInfo, projectId, teams, addTeam, updateTeam, deleteTeam,
     forecastWeeks, toggleForecastWeek, clearForecastWeeks,
     setForecastPeriod,
-    setForecastedTransports,
+    setForecastedTransports, locate,
   } = useDelivery();
+  // Adresse au moment où le champ prend le focus : la localisation n'est relancée, à la perte de focus,
+  // que si l'adresse a changé (une position ajustée à la main est donc conservée tant que l'adresse ne change pas).
+  const addressAtFocus = useRef<string | null>(null);
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
 
@@ -63,7 +67,7 @@ export default function GeneralInfoTab() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
+    <div className="mx-auto grid max-w-3xl grid-cols-1 items-start gap-6 xl:max-w-[84rem] xl:grid-cols-[minmax(0,48rem)_minmax(0,1fr)] [&>*]:min-w-0 xl:[&>*]:col-start-1">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -86,10 +90,28 @@ export default function GeneralInfoTab() {
           </div>
           <div className="space-y-2 md:col-span-2">
             <Label htmlFor="address"><MapPin className="inline h-4 w-4 mr-1" />Adresse du chantier</Label>
-            <DebouncedInput id="address" value={projectInfo.siteAddress} onCommit={v => update('siteAddress', v)} placeholder="Ex: 12 rue de la Paix, 75001 Paris" />
+            <DebouncedInput
+              id="address"
+              value={projectInfo.siteAddress}
+              onCommit={v => update('siteAddress', v)}
+              onFocus={e => { addressAtFocus.current = e.target.value; }}
+              onBlur={e => {
+                const address = e.target.value;
+                if (addressAtFocus.current !== null && address.trim() !== addressAtFocus.current.trim()) {
+                  void locate({ action: 'address', projectId, address });
+                }
+                addressAtFocus.current = null;
+              }}
+              placeholder="Ex: 12 rue de la Paix, 75001 Paris"
+            />
           </div>
         </CardContent>
       </Card>
+
+      {/* À côté des informations du chantier sur grand écran, juste dessous sinon */}
+      <div className="xl:!col-start-2 xl:row-start-1 xl:row-span-6">
+        <LocationCard />
+      </div>
 
       <Card>
         <CardHeader>

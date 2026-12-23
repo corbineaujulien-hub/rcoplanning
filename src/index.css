@@ -74,6 +74,10 @@
 }
 
 @layer components {
+  /* Ligne du Gantt mise en évidence après un clic sur la carte des chantiers */
+  tr[data-row-highlight] > td {
+    background-image: linear-gradient(hsl(var(--accent) / 0.28), hsl(var(--accent) / 0.28));
+  }
   .charge-filters-bar {
     display: flex;
     flex-wrap: wrap;

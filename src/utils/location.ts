@@ -32,7 +32,7 @@ export const LOCATION_LABELS = {
 } as const;
 
 /** Vue « France entière » : [sud-ouest, nord-est] en [latitude, longitude]. */
-export const FRANCE_BOUNDS: [[number, number], [number, number]] = [[41.2, -5.3], [51.3, 9.8]];
+export const FRANCE_BOUNDS: [[number, number], [number, number]] = [[42.3, -4.9], [51.1, 8.4]];
 
 export interface FactoryDistance { factoryCode: string; distanceKm: number; durationMin: number; computedAt: string }
 

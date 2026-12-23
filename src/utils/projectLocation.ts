@@ -16,6 +16,8 @@ export interface LocationResponse {
   latitude?: number;
   longitude?: number;
   source?: GeocodeSource;
+  /** Date de la nouvelle position ; null si la position n'a pas changé. */
+  geocoded_at?: string | null;
   precision?: 'adresse' | 'commune' | null;
   distances_updated?: boolean;
 }

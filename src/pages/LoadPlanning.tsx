@@ -4,7 +4,7 @@ import { getProjectStartDate } from '@/utils/projectMetrics';
 import { computeForecast, UNASSIGNED_USINE, ForecastWeekCell, ForecastElement, ForecastTruck } from '@/utils/forecast';
 import { parseLocalDate, toLocalISODate, formatDayMonthFR, formatMonthFR, today as getToday } from '@/utils/dates';
 import { FILE_SUFFIXES, fileSuffix } from '@/utils/fileNames';
-import React, { useEffect, useMemo, useState, useCallback, useRef, Fragment } from 'react';
+import React, { useEffect, useMemo, useState, useCallback, useRef, Fragment, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Popover, PopoverContent, PopoverAnchor, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft, BarChart3, FileDown, FileSpreadsheet, RotateCcw, X, ChevronRight, ChevronDown } from 'lucide-react';
+import { ArrowLeft, BarChart3, FileDown, FileSpreadsheet, RotateCcw, X, ChevronRight, ChevronDown, Map as MapIcon } from 'lucide-react';
 import ForecastWeeksStrip from '@/components/delivery/ForecastWeeksStrip';
 import ForecastHistoryDialog from '@/components/delivery/ForecastHistoryDialog';
 import { History as HistoryIcon } from 'lucide-react';
@@ -36,6 +36,14 @@ import { fetchAllRows } from '@/utils/fetchAll';
 import { fetchProjectTokens } from '@/utils/accessLinks';
 import { forecastWeekFromRow } from '@/utils/rowMappers';
 import { NO_VALUE } from '@/utils/constants';
+import { LOCATION_LABELS, MapSite, buildMapPoints, periodTruckCount, unlocatedLabel } from '@/utils/location';
+
+// La carte (et sa bibliothèque) n'est chargée qu'à son premier affichage.
+const SitesMap = lazy(() => import('@/components/map/SitesMap'));
+/** Choix « carte affichée » mémorisé dans le navigateur de l'utilisateur. */
+const SHOW_MAP_STORAGE_KEY = 'rco.planningCharge.carte';
+/** Durée de la mise en évidence d'une ligne du Gantt après un clic sur la carte. */
+const ROW_HIGHLIGHT_MS = 3000;
 
 
 const UNASSIGNED_CDT = UNASSIGNED_CONDUCTOR;
@@ -66,6 +74,8 @@ interface ProjectRow {
   database_complete: boolean;
   supply_only: boolean;
   forecasted_transports: ForecastedTransport[] | null;
+  latitude: number | null;
+  longitude: number | null;
 }
 
 interface TruckRow {
@@ -240,7 +250,7 @@ export default function LoadPlanning() {
       setLoading(true);
       try {
         const [pData, tData, eData, fData, tokenMap] = await Promise.all([
-          fetchAllRows<any>('projects', 'id, site_name, client_name, otp_number, site_address, conductor, subcontractor, business_manager, design_manager, archived, database_complete, supply_only, forecasted_transports', { orderBy: [{ column: 'created_at' }] }),
+          fetchAllRows<any>('projects', 'id, site_name, client_name, otp_number, site_address, conductor, subcontractor, business_manager, design_manager, archived, database_complete, supply_only, forecasted_transports, latitude, longitude', { orderBy: [{ column: 'created_at' }] }),
           fetchAllRows<any>('trucks', 'id, project_id, date, element_ids, forced_category, team_id'),
           fetchAllRows<any>('beam_elements', 'id, project_id, product_type, length, weight, factory'),
           fetchAllRows<any>('forecast_weeks', 'id, project_id, year, week_number'),
@@ -711,6 +721,46 @@ export default function LoadPlanning() {
     return getWeekKeyForDate(toLocalISODate(today));
   }, [today]);
 
+  // ---- Carte des chantiers : masquée par défaut, choix mémorisé dans le navigateur
+  const [showMap, setShowMap] = useState<boolean>(() => {
+    try { return window.localStorage.getItem(SHOW_MAP_STORAGE_KEY) === '1'; } catch { return false; }
+  });
+  const toggleMap = useCallback(() => {
+    setShowMap(prev => {
+      try { window.localStorage.setItem(SHOW_MAP_STORAGE_KEY, prev ? '0' : '1'); } catch { /* navigation privée */ }
+      return !prev;
+    });
+  }, []);
+  const [showUnlocated, setShowUnlocated] = useState(false);
+  // Points = exactement les lignes du Gantt (tous filtres appliqués) ; calculés seulement si la carte est affichée.
+  const mapData = useMemo(() => {
+    if (!showMap) return null;
+    const sites: MapSite[] = sortedGanttProjects.map(cp => ({
+      id: cp.project.id,
+      name: cp.project.site_name || 'Sans nom',
+      client: cp.project.client_name || '',
+      address: cp.project.site_address,
+      cdt: cp.conductor,
+      poseur: cp.poseur,
+      color: cp.color,
+      trucks: periodTruckCount(cp.weeks, weeks),
+      latitude: cp.project.latitude,
+      longitude: cp.project.longitude,
+    }));
+    return buildMapPoints(sites);
+  }, [showMap, sortedGanttProjects, weeks]);
+  const highlightTimer = useRef<number | null>(null);
+  const scrollToGanttRow = useCallback((projectId: string) => {
+    const row = document.querySelector<HTMLElement>(`[data-project-row="${projectId}"]`);
+    if (!row) return;
+    document.querySelectorAll('[data-row-highlight]').forEach(el => el.removeAttribute('data-row-highlight'));
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.setAttribute('data-row-highlight', 'true');
+    if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
+    highlightTimer.current = window.setTimeout(() => row.removeAttribute('data-row-highlight'), ROW_HIGHLIGHT_MS);
+  }, []);
+  useEffect(() => () => { if (highlightTimer.current) window.clearTimeout(highlightTimer.current); }, []);
+
   return (
     <TooltipProvider delayDuration={150}>
     <div className="min-h-screen bg-background flex flex-col">
@@ -877,6 +927,46 @@ export default function LoadPlanning() {
         ) : (
           <>
             <PoseurLegend projects={filteredProjects} />
+            <div className="space-y-2">
+              <Button variant="outline" size="sm" onClick={toggleMap} aria-pressed={showMap}>
+                <MapIcon className="h-4 w-4 mr-1" /> {showMap ? LOCATION_LABELS.hideMap : LOCATION_LABELS.showMap}
+              </Button>
+              {showMap && mapData && (
+                <Card>
+                  <CardContent className="p-2 space-y-2">
+                    <div className="relative h-[460px] w-full overflow-hidden rounded-md border bg-muted/30" data-testid="sites-map">
+                      <Suspense fallback={<div className="flex h-full items-center justify-center text-xs text-muted-foreground">{LOCATION_LABELS.mapLoading}</div>}>
+                        <SitesMap points={mapData.points} onSelect={scrollToGanttRow} />
+                      </Suspense>
+                    </div>
+                    {mapData.unlocated.length > 0 && (
+                      <div className="text-xs">
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 text-muted-foreground underline-offset-2 hover:underline"
+                          onClick={() => setShowUnlocated(v => !v)}
+                          aria-expanded={showUnlocated}
+                        >
+                          {showUnlocated ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                          {unlocatedLabel(mapData.unlocated.length)}
+                        </button>
+                        {showUnlocated && (
+                          <ul className="mt-1 ml-4 list-disc space-y-0.5" data-testid="unlocated-list">
+                            {mapData.unlocated.map(s => (
+                              <li key={s.id}>
+                                <button type="button" className="text-left hover:underline" onClick={() => scrollToGanttRow(s.id)}>
+                                  <span className="font-medium">{s.name}</span>{s.address ? ` — ${s.address}` : ''}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+            </div>
             <GanttView
               weeks={weeks}
               monthGroups={monthGroups}
@@ -1338,7 +1428,7 @@ function GanttView({
                 `${cp.planningPct}%`,
               ].filter(Boolean).join(' - ');
               return (
-                <tr key={cp.project.id} className="hover:bg-muted/30">
+                <tr key={cp.project.id} data-project-row={cp.project.id} className="hover:bg-muted/30">
                   <td
                     className="sticky left-0 bg-background z-10 p-1 border-b cursor-pointer overflow-hidden"
                     title="Double-clic pour ouvrir le chantier"

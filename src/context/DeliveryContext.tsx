@@ -7,6 +7,8 @@ import type { BulkSummary } from '@/utils/planningHistory';
 import type { TruckDateChange } from '@/utils/truckShift';
 import { alreadyLoadedMessage, parseAlreadyLoadedError, splitAssignableElements } from '@/utils/truckElements';
 import { supabase } from '@/integrations/supabase/client';
+import { requestProjectLocation, LocationRequest, LocationResponse } from '@/utils/projectLocation';
+import { LOCATION_LABELS } from '@/utils/location';
 import { toast } from 'sonner';
 
 interface DeliveryContextType {
@@ -19,6 +21,9 @@ interface DeliveryContextType {
   projectId: string;
   loading: boolean;
   setProjectInfo: (info: ProjectInfo) => void;
+  /** Demande au service de localisation la position du chantier et ses distances ; null si le service n'a pas répondu. */
+  locate: (request: LocationRequest) => Promise<LocationResponse | null>;
+  locating: boolean;
   setElements: (elements: BeamElement[]) => void;
   addElements: (elements: BeamElement[]) => void;
   updateElement: (id: string, updates: Partial<BeamElement>) => void;
@@ -225,6 +230,35 @@ export function DeliveryProvider({ children, projectId }: DeliveryProviderProps)
       updated_at: new Date().toISOString(),
     } as any).eq('id', projectId);
   }, [projectId]);
+
+  // Localisation : faite par la fonction serveur, qui enregistre la position et les distances.
+  // Le résultat est affiché tout de suite (la mise à jour en direct du chantier le confirme ensuite).
+  const [locating, setLocating] = useState(false);
+  const locate = useCallback(async (request: LocationRequest): Promise<LocationResponse | null> => {
+    setLocating(true);
+    try {
+      const res = await requestProjectLocation(request);
+      if (res.status === 'geocode_unavailable') {
+        toast.error(LOCATION_LABELS.serviceUnavailable);
+      } else if (res.status === 'not_located') {
+        setProjectInfoState(prev => ({ ...prev, latitude: null, longitude: null, geocodeSource: null }));
+        toast.info(LOCATION_LABELS.notLocated);
+      } else {
+        setProjectInfoState(prev => ({
+          ...prev, latitude: res.latitude ?? null, longitude: res.longitude ?? null, geocodeSource: res.source ?? null,
+          geocodedAt: res.geocoded_at ?? prev.geocodedAt,
+        }));
+        if (res.precision === 'commune') toast.info(LOCATION_LABELS.approximate);
+        if (res.distances_updated === false) toast.warning(LOCATION_LABELS.distancesOutdated);
+      }
+      return res;
+    } catch {
+      toast.error(LOCATION_LABELS.serviceUnavailable);
+      return null;
+    } finally {
+      setLocating(false);
+    }
+  }, []);
 
   const setElements = useCallback(async (newElements: BeamElement[]) => {
     setElementsState(newElements);
@@ -514,7 +548,7 @@ export function DeliveryProvider({ children, projectId }: DeliveryProviderProps)
   return (
     <DeliveryContext.Provider value={{
       projectInfo, elements, trucks, plans, teams, forecastWeeks, projectId, loading,
-      setProjectInfo, setElements, addElements, updateElement, deleteElement,
+      setProjectInfo, locate, locating, setElements, addElements, updateElement, deleteElement,
       addTruck, updateTruck, deleteTruck, deleteAllTrucks, addElementsToTruck, removeElementFromTruck,
       moveElementBetweenTrucks, updateTrucksBulk,
       getElementById, getTruckElements, getUnassignedElements, isElementAssigned, getTrucksForDate,

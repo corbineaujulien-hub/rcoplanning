@@ -14,6 +14,8 @@ import { acceptCommune, acceptPrecise, cleanAddressQuery, communeQueries, firstF
 const GEOCODE_URL = 'https://data.geopf.fr/geocodage/search';
 // Adresse du service depuis novembre 2026 (api.openrouteservice.org a été retiré au profit de api.heigit.org).
 const MATRIX_URL = 'https://api.heigit.org/openrouteservice/v2/matrix/driving-hgv';
+/** Distances (mètres) des points voisins essayés quand aucun itinéraire n'atteint le chantier. */
+const NEARBY_RINGS_M = [400, 1000, 2500];
 const TIMEOUT_MS = 20_000;
 
 const BodySchema = z.discriminatedUnion('action', [
@@ -50,33 +52,64 @@ async function geocode(address: string): Promise<GeocodeResult | null> {
 
 interface DistanceRow { project_id: string; factory_code: string; distance_km: number; duration_min: number; computed_at: string }
 
-/** Distances usine → chantier (km) et temps de trajet (minutes), en un seul appel. */
-async function computeDistances(projectId: string, latitude: number, longitude: number, computedAt: string): Promise<{ rows: DistanceRow[]; missing: string[] }> {
-  const key = Deno.env.get('OPENROUTESERVICE_API_KEY');
-  if (!key) throw new Error('OPENROUTESERVICE_API_KEY is not configured');
+/** Appel « matrix » : distances (km) et durées (secondes) de chaque usine (ligne) vers chaque point donné (colonne). */
+async function fetchMatrix(key: string, points: { latitude: number; longitude: number }[]) {
   const res = await fetch(MATRIX_URL, {
     method: 'POST',
     headers: { Authorization: key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      locations: [[longitude, latitude], ...FACTORIES.map(f => [f.longitude, f.latitude])],
-      sources: FACTORIES.map((_, i) => i + 1),
-      destinations: [0],
+      locations: [...points.map(p => [p.longitude, p.latitude]), ...FACTORIES.map(f => [f.longitude, f.latitude])],
+      sources: FACTORIES.map((_, i) => points.length + i),
+      destinations: points.map((_, i) => i),
       metrics: ['distance', 'duration'],
       units: 'km',
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`OpenRouteService [${res.status}]: ${(await res.text()).slice(0, 500)}`);
-  const data = await res.json();
+  return await res.json();
+}
+
+/** Points voisins du chantier (nord, est, sud, ouest), du plus proche au plus éloigné. */
+function nearbyPoints(latitude: number, longitude: number): { latitude: number; longitude: number }[] {
+  const points: { latitude: number; longitude: number }[] = [];
+  for (const meters of NEARBY_RINGS_M) {
+    const dLat = meters / 111_320;
+    const dLon = meters / (111_320 * Math.cos(latitude * Math.PI / 180));
+    points.push(
+      { latitude: latitude + dLat, longitude }, { latitude, longitude: longitude + dLon },
+      { latitude: latitude - dLat, longitude }, { latitude, longitude: longitude - dLon },
+    );
+  }
+  return points;
+}
+
+/**
+ * Distances usine → chantier (km) et temps de trajet (minutes) : un seul appel pour les 9 usines.
+ * Si aucun itinéraire poids lourd n'atteint le chantier (site fermé, voie privée, terrain nu), un second
+ * appel cherche l'itinéraire vers le point voisin le plus proche qui en a un (2,5 km au plus) ;
+ * la position enregistrée du chantier ne change pas.
+ */
+async function computeDistances(projectId: string, latitude: number, longitude: number, computedAt: string): Promise<{ rows: DistanceRow[]; missing: string[] }> {
+  const key = Deno.env.get('OPENROUTESERVICE_API_KEY');
+  if (!key) throw new Error('OPENROUTESERVICE_API_KEY is not configured');
+  const hasRoute = (d: any, col: number) => FACTORIES.some((_, i) => typeof d?.distances?.[i]?.[col] === 'number');
+  let data = await fetchMatrix(key, [{ latitude, longitude }]);
+  let column = 0;
+  if (!hasRoute(data, 0)) {
+    const candidates = nearbyPoints(latitude, longitude);
+    data = await fetchMatrix(key, candidates);
+    column = candidates.findIndex((_, j) => hasRoute(data, j));
+    if (column < 0) throw new Error('OpenRouteService: aucun itinéraire trouvé');
+  }
   const rows: DistanceRow[] = [];
   const missing: string[] = [];
   FACTORIES.forEach((f, i) => {
-    const km = data?.distances?.[i]?.[0];
-    const seconds = data?.durations?.[i]?.[0];
+    const km = data?.distances?.[i]?.[column];
+    const seconds = data?.durations?.[i]?.[column];
     if (typeof km !== 'number' || typeof seconds !== 'number') { missing.push(f.code); return; }
     rows.push({ project_id: projectId, factory_code: f.code, distance_km: Math.round(km * 10) / 10, duration_min: Math.round(seconds / 60), computed_at: computedAt });
   });
-  if (rows.length === 0) throw new Error('OpenRouteService: aucun itinéraire trouvé');
   return { rows, missing };
 }
 
