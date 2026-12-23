@@ -8,7 +8,7 @@ import {
 import {
   FactoryDistance, MapSite, MAX_POINT_RADIUS, MIN_POINT_RADIUS, POINT_SCALE_FLOOR,
   buildMapPoints, distancesNeedRefresh, factoryCodeOf, formatDistanceKm, formatDuration,
-  getDeliveringFactoryCodes, periodTruckCount, pointRadius, sortFactoryDistances, trucksLabel, unlocatedLabel,
+  getDeliveringFactoryCodes, hasAddressChanged, periodTruckCount, pointRadius, sortFactoryDistances, trucksLabel, unlocatedLabel,
 } from '@/utils/location';
 import { computeForecast } from '@/utils/forecast';
 import { FACTORY_COLORS } from '@/utils/transportUtils';
@@ -44,6 +44,18 @@ describe('usines', () => {
   });
   it('la fonction serveur utilise exactement la même liste', () => {
     expect(SERVER_FACTORIES).toEqual(FACTORIES);
+  });
+});
+
+describe('localisation au moment de l’enregistrement de l’adresse', () => {
+  it('une adresse inchangée ne relance rien, y compris avec une position ajustée à la main', () => {
+    expect(hasAddressChanged('12 rue de la Paix, 75001 Paris', '12 rue de la Paix, 75001 Paris')).toBe(false);
+    expect(hasAddressChanged('12 rue de la Paix, 75001 Paris', '  12 rue de la Paix, 75001 Paris  ')).toBe(false);
+  });
+  it('une adresse différente, vidée ou renseignée pour la première fois doit être localisée', () => {
+    expect(hasAddressChanged('12 rue de la Paix, 75001 Paris', '9 boulevard Marcel Paul, 31170 Tournefeuille')).toBe(true);
+    expect(hasAddressChanged('12 rue de la Paix, 75001 Paris', '')).toBe(true);
+    expect(hasAddressChanged('', '9 boulevard Marcel Paul, 31170 Tournefeuille')).toBe(true);
   });
 });
 

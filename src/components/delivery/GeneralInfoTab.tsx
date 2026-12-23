@@ -1,11 +1,12 @@
 import { NO_VALUE } from '@/utils/constants';
 import { SUPPLY_ONLY_LABEL, UNASSIGNED_CONDUCTOR, UNASSIGNED_POSEUR } from '@/utils/supplyOnly';
 import { parseLocalDate, today as getToday } from '@/utils/dates';
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { isoWeekMonday } from '@/utils/isoWeek';
 import { useDelivery } from '@/context/DeliveryContext';
 import { CONDUCTORS, SUBCONTRACTORS, BUSINESS_MANAGERS, DESIGN_MANAGERS, Team, ForecastedTransport, FORECAST_TRANSPORT_CATEGORIES, ForecastTransportCategory, FORECAST_PRODUCT_TYPES } from '@/types/delivery';
 import { getProjectInfoDisplayCDT } from '@/utils/supplyOnly';
+import { hasAddressChanged } from '@/utils/location';
 import { DebouncedInput } from '@/components/ui/debounced-input';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -27,9 +28,16 @@ export default function GeneralInfoTab() {
     setForecastPeriod,
     setForecastedTransports, locate,
   } = useDelivery();
-  // Adresse au moment où le champ prend le focus : la localisation n'est relancée, à la perte de focus,
-  // que si l'adresse a changé (une position ajustée à la main est donc conservée tant que l'adresse ne change pas).
-  const addressAtFocus = useRef<string | null>(null);
+  // Dernière adresse demandée au service : la sauvegarde automatique et la perte de focus
+  // passent par le même contrôle, donc une même adresse ne part jamais deux fois. Une position
+  // ajustée à la main est conservée tant que l'adresse ne change pas.
+  const lastLocatedAddress = useRef(projectInfo.siteAddress);
+  useEffect(() => { lastLocatedAddress.current = projectInfo.siteAddress; }, [projectId, projectInfo.siteAddress]);
+  const locateAddress = (address: string) => {
+    if (!hasAddressChanged(lastLocatedAddress.current, address)) return;
+    lastLocatedAddress.current = address;
+    void locate({ action: 'address', projectId, address });
+  };
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
 
@@ -93,15 +101,8 @@ export default function GeneralInfoTab() {
             <DebouncedInput
               id="address"
               value={projectInfo.siteAddress}
-              onCommit={v => update('siteAddress', v)}
-              onFocus={e => { addressAtFocus.current = e.target.value; }}
-              onBlur={e => {
-                const address = e.target.value;
-                if (addressAtFocus.current !== null && address.trim() !== addressAtFocus.current.trim()) {
-                  void locate({ action: 'address', projectId, address });
-                }
-                addressAtFocus.current = null;
-              }}
+              onCommit={v => { update('siteAddress', v); locateAddress(v); }}
+              onBlur={e => locateAddress(e.target.value)}
               placeholder="Ex: 12 rue de la Paix, 75001 Paris"
             />
           </div>

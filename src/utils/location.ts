@@ -34,6 +34,11 @@ export const LOCATION_LABELS = {
 /** Vue « France entière » : [sud-ouest, nord-est] en [latitude, longitude]. */
 export const FRANCE_BOUNDS: [[number, number], [number, number]] = [[42.3, -4.9], [51.1, 8.4]];
 
+/** Une nouvelle localisation n'est demandée que si l'adresse a réellement changé (espaces en bord ignorés). */
+export function hasAddressChanged(previous: string | null | undefined, next: string | null | undefined): boolean {
+  return (previous ?? '').trim() !== (next ?? '').trim();
+}
+
 export interface FactoryDistance { factoryCode: string; distanceKm: number; durationMin: number; computedAt: string }
 
 export interface FactoryDistanceRow {
