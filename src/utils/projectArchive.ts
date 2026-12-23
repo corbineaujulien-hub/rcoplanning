@@ -9,6 +9,7 @@ import XLSX from 'xlsx-js-style';
 import { fetchAllRows } from './fetchAll';
 import { elementFromRow, projectInfoFromRow, truckFromRow } from './rowMappers';
 import { keepFirstTruckPerElement } from './truckElements';
+import { requestProjectLocation } from './projectLocation';
 import { supabase } from '@/integrations/supabase/client';
 import { BeamElement, Truck, Team, TRANSPORT_CATEGORIES } from '@/types/delivery';
 import { getEffectiveCategory } from '@/utils/transportUtils';
@@ -393,6 +394,13 @@ export async function importProjectBundle(bundle: ProjectBundle, otpNumber?: str
     .insert({ project_id: newProjectId, role: 'admin', label: 'Import' })
     .select('token').single();
   if (lErr) throw lErr;
+
+  // Les distances ne sont pas dans l'archive : elles sont recalculées. Une archive sans position
+  // (antérieure à la carte) est localisée d'après son adresse. Un échec n'empêche pas l'import :
+  // le bloc « Localisation » du chantier propose alors « Recalculer ».
+  try {
+    await requestProjectLocation({ action: 'ensure', projectId: newProjectId });
+  } catch { /* localisation reportée */ }
 
   return { projectId: newProjectId, token: link.token };
 }

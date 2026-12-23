@@ -85,6 +85,13 @@
       "when": 1798050749505,
       "tag": "0011_planning_history_project_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798055840979,
+      "tag": "0012_project_location",
+      "breakpoints": true
     }
   ]
 }

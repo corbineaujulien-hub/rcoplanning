@@ -496,6 +496,39 @@ export type Database = {
           },
         ]
       }
+      project_factory_distances: {
+        Row: {
+          computed_at: string
+          distance_km: number
+          duration_min: number
+          factory_code: string
+          project_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          computed_at?: string
+          distance_km: number
+          duration_min: number
+          factory_code: string
+          project_id: string
+        }
+        Update: {
+          computed_at?: string
+          distance_km?: number
+          duration_min?: number
+          factory_code?: string
+          project_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_factory_distances_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       projects: {
         Row: {
           archived: boolean
@@ -512,7 +545,11 @@ export type Database = {
           forecast_period_start: string | null
           forecast_team_count: number
           forecasted_transports: NonNullable<Json>
+          geocode_source: string | null
+          geocoded_at: string | null
           id: string
+          latitude: number | null
+          longitude: number | null
           otp_number: string | null
           show_saturdays: boolean | null
           show_sundays: boolean
@@ -538,7 +575,11 @@ export type Database = {
           forecast_period_start?: string | null
           forecast_team_count?: number
           forecasted_transports?: NonNullable<Json>
+          geocode_source?: string | null
+          geocoded_at?: string | null
           id?: string
+          latitude?: number | null
+          longitude?: number | null
           otp_number?: string | null
           show_saturdays?: boolean | null
           show_sundays?: boolean
@@ -563,7 +604,11 @@ export type Database = {
           forecast_period_start?: string | null
           forecast_team_count?: number
           forecasted_transports?: NonNullable<Json>
+          geocode_source?: string | null
+          geocoded_at?: string | null
           id?: string
+          latitude?: number | null
+          longitude?: number | null
           otp_number?: string | null
           show_saturdays?: boolean | null
           show_sundays?: boolean

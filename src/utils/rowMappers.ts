@@ -1,4 +1,5 @@
 import type { HistoryEntry } from '@/utils/planningHistory';
+import type { FactoryDistance } from '@/utils/location';
 import { BeamElement, ForecastedTransport, ForecastWeek, Plan, ProjectInfo, Team, Truck } from '@/types/delivery';
 
 // Conversions « ligne de la base → objet de l'application ».
@@ -7,9 +8,10 @@ import { BeamElement, ForecastedTransport, ForecastWeek, Plan, ProjectInfo, Team
 
 export const TRUCK_COLUMNS = 'id, number, date, time, element_ids, comment, team_id, transporter, handling_means, forced_category, forced_category_reason';
 export const ELEMENT_COLUMNS = 'id, repere, zone, product_type, section, length, weight, factory';
-export const PROJECT_INFO_COLUMNS = 'id, otp_number, site_name, client_name, site_address, conductor, subcontractor, contact_name, contact_phone, business_manager, design_manager, show_saturdays, show_sundays, database_complete, database_comment, supply_only, forecasted_transports, forecast_period_start, forecast_period_end';
+export const PROJECT_INFO_COLUMNS = 'id, otp_number, site_name, client_name, site_address, conductor, subcontractor, contact_name, contact_phone, business_manager, design_manager, show_saturdays, show_sundays, database_complete, database_comment, supply_only, forecasted_transports, forecast_period_start, forecast_period_end, latitude, longitude, geocode_source, geocoded_at';
 export const FORECAST_WEEK_COLUMNS = 'id, project_id, year, week_number, team_index';
 export const TEAM_COLUMNS = 'id, project_id, name, sort_order';
+export const DISTANCE_COLUMNS = 'factory_code, distance_km, duration_min, computed_at';
 export const HISTORY_COLUMNS = 'id, truck_number, action, old_value, new_value, batch_id, user_email, created_at';
 
 export function truckFromRow(t: any): Truck {
@@ -45,6 +47,10 @@ export function projectInfoFromRow(p: any): ProjectInfo {
     forecastedTransports: (p.forecasted_transports as ForecastedTransport[]) || [],
     forecastPeriodStart: p.forecast_period_start ?? null,
     forecastPeriodEnd: p.forecast_period_end ?? null,
+    latitude: p.latitude ?? null,
+    longitude: p.longitude ?? null,
+    geocodeSource: p.geocode_source ?? null,
+    geocodedAt: p.geocoded_at ?? null,
   };
 }
 
@@ -71,4 +77,8 @@ export function historyEntryFromRow(h: any): HistoryEntry {
     oldValue: h.old_value ?? null, newValue: h.new_value ?? null,
     batchId: h.batch_id ?? null, userEmail: h.user_email || '', createdAt: h.created_at,
   };
+}
+
+export function distanceFromRow(d: any): FactoryDistance {
+  return { factoryCode: d.factory_code, distanceKm: Number(d.distance_km), durationMin: Number(d.duration_min), computedAt: d.computed_at };
 }

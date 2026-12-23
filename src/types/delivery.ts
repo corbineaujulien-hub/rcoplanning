@@ -17,6 +17,11 @@ export interface ProjectInfo {
   forecastedTransports?: ForecastedTransport[];
   forecastPeriodStart?: string | null;
   forecastPeriodEnd?: string | null;
+  /** Position du chantier (lue en base, écrite par le service de localisation). */
+  latitude?: number | null;
+  longitude?: number | null;
+  geocodeSource?: 'auto' | 'manuel' | null;
+  geocodedAt?: string | null;
 }
 
 export interface BeamElement {
