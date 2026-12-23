@@ -62,7 +62,7 @@ export function AccountsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] w-[95vw] max-w-[95vw] flex-col overflow-hidden sm:w-fit">
+      <DialogContent className="flex max-h-[85vh] w-[95vw] max-w-3xl flex-col overflow-hidden">
         <DialogHeader className="shrink-0">
           <div className="flex flex-wrap items-center gap-2 pr-8">
             <DialogTitle className="flex items-center gap-2">
