@@ -99,6 +99,34 @@ export function writeExcelDateCell(sheet: Record<string, any>, address: string, 
   delete sheet[address].w;
 }
 
+export const EXCEL_DATE_TIME_FORMAT = 'DD/MM/YYYY HH:MM';
+
+/** Numéro de série Excel d'un instant, avec ses heures et minutes en heure locale. */
+export function excelDateTimeSerial(value: DateInput): number | null {
+  const d = toDate(value);
+  if (!d) return null;
+  const localAsUtc = Date.UTC(
+    d.getFullYear(), d.getMonth(), d.getDate(),
+    d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds(),
+  );
+  return (localAsUtc - Date.UTC(1899, 11, 30)) / 86400000;
+}
+
+/** Écrit une vraie date Excel JJ/MM/AAAA HH:MM ; une valeur absente laisse la cellule vide. */
+export function writeExcelDateTimeCell(sheet: Record<string, any>, address: string, value: DateInput): void {
+  const serial = excelDateTimeSerial(value);
+  if (serial === null) return;
+  const previous = sheet[address] || {};
+  sheet[address] = {
+    ...previous,
+    t: 'n',
+    v: serial,
+    z: EXCEL_DATE_TIME_FORMAT,
+    s: { ...(previous.s || {}), numFmt: EXCEL_DATE_TIME_FORMAT },
+  };
+  delete sheet[address].w;
+}
+
 /** Instant (UTC) du début d'un jour local AAAA-MM-JJ, décalé de n jours : bornes d'un filtre de période sur un horodatage. */
 export function localDayStartISO(day: string, offsetDays = 0): string {
   const d = parseLocalDate(day);
