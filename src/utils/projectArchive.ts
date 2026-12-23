@@ -8,6 +8,7 @@ import { saveAs } from 'file-saver';
 import XLSX from 'xlsx-js-style';
 import { fetchAllRows } from './fetchAll';
 import { elementFromRow, projectInfoFromRow, truckFromRow } from './rowMappers';
+import { keepFirstTruckPerElement } from './truckElements';
 import { supabase } from '@/integrations/supabase/client';
 import { BeamElement, Truck, Team, TRANSPORT_CATEGORIES } from '@/types/delivery';
 import { getEffectiveCategory } from '@/utils/transportUtils';
@@ -305,14 +306,18 @@ export async function importProjectBundle(bundle: ProjectBundle, otpNumber?: str
   });
   await insertBatched('beam_elements', elemRows);
 
-  const truckRows = bundle.trucks.map(t => {
-    const { id: _i, created_at: _cc, project_id: _p, team_id, element_ids, ...rest } = t;
+  // Un produit ne peut être que dans un seul camion (contrainte de la base) : dans une ancienne
+  // archive qui en contiendrait un en double, il reste dans le premier camion.
+  const truckElementIds = keepFirstTruckPerElement(bundle.trucks.map(t =>
+    ((t.element_ids as string[]) || []).map(id => elemIdMap.get(id)).filter(Boolean) as string[]));
+  const truckRows = bundle.trucks.map((t, index) => {
+    const { id: _i, created_at: _cc, project_id: _p, team_id, element_ids: _e, ...rest } = t;
     return {
       ...rest,
       id: crypto.randomUUID(),
       project_id: newProjectId,
       team_id: team_id ? (teamIdMap.get(team_id) || null) : null,
-      element_ids: ((element_ids as string[]) || []).map(id => elemIdMap.get(id)).filter(Boolean),
+      element_ids: truckElementIds[index],
     };
   });
   await insertBatched('trucks', truckRows);

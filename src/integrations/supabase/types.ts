@@ -560,6 +560,43 @@ export type Database = {
           },
         ]
       }
+      truck_elements: {
+        Row: {
+          created_at: string
+          element_id: string
+          project_id: string
+          truck_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          element_id: string
+          project_id: string
+          truck_id: string
+        }
+        Update: {
+          created_at?: string
+          element_id?: string
+          project_id?: string
+          truck_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "truck_elements_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "truck_elements_truck_id_fkey"
+            columns: ["truck_id"]
+            isOneToOne: false
+            referencedRelation: "trucks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trucks: {
         Row: {
           comment: string | null

@@ -64,6 +64,13 @@
       "when": 1798047878212,
       "tag": "0008_one_access_link_per_project",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798048739275,
+      "tag": "0009_unique_product_per_truck",
+      "breakpoints": true
     }
   ]
 }

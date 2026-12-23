@@ -3,7 +3,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { ProjectInfo, BeamElement, Truck, Plan, Team, DEFAULT_PROJECT_INFO, ForecastWeek, ForecastedTransport } from '@/types/delivery';
 import { fetchAllRows } from '@/utils/fetchAll';
 import { ELEMENT_COLUMNS, FORECAST_WEEK_COLUMNS, PROJECT_INFO_COLUMNS, TEAM_COLUMNS, TRUCK_COLUMNS, elementFromRow, forecastWeekFromRow, planFromRow, projectInfoFromRow, teamFromRow, truckFromRow } from '@/utils/rowMappers';
-import { splitAssignableElements } from '@/utils/truckElements';
+import { alreadyLoadedMessage, parseAlreadyLoadedError, splitAssignableElements } from '@/utils/truckElements';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 
@@ -72,6 +72,24 @@ export function DeliveryProvider({ children, projectId }: DeliveryProviderProps)
     trucksRef.current = next;
     setTrucksState(next);
   }, []);
+  // Les enregistrements de camions partent un par un, dans l'ordre demandé : un déplacement
+  // (retrait puis ajout) arrive ainsi en base dans le bon ordre. Si la base refuse un produit
+  // déjà chargé ailleurs, le même message que le contrôle de l'application est affiché et les
+  // camions sont relus.
+  const truckWrites = useRef<Promise<unknown>>(Promise.resolve());
+  const saveTruck = useCallback((run: () => PromiseLike<{ error: any }>) => {
+    const done = truckWrites.current.then(run).then(async ({ error }) => {
+      const refused = parseAlreadyLoadedError(error);
+      if (!refused) return;
+      toast.error(alreadyLoadedMessage(refused.count, refused.truckNumbers));
+      const rows = await fetchAllRows('trucks', TRUCK_COLUMNS, {
+        filter: (q: any) => q.eq('project_id', projectId), orderBy: [{ column: 'created_at' }],
+      });
+      setTrucks(rows.map(truckFromRow));
+    }).catch(() => undefined);
+    truckWrites.current = done;
+    return done;
+  }, [projectId, setTrucks]);
   const [plans, setPlansState] = useState<Plan[]>([]);
   const [teams, setTeamsState] = useState<Team[]>([]);
   const [forecastWeeks, setForecastWeeksState] = useState<ForecastWeek[]>([]);
@@ -252,32 +270,29 @@ export function DeliveryProvider({ children, projectId }: DeliveryProviderProps)
     const affected = trucksRef.current.filter(t => t.elementIds.includes(id))
       .map(t => ({ id: t.id, elementIds: t.elementIds.filter(eid => eid !== id) }));
     setTrucks(prev => prev.map(t => ({ ...t, elementIds: t.elementIds.filter(eid => eid !== id) })));
-    await Promise.all(affected.map(t => supabase.from('trucks').update({ element_ids: t.elementIds }).eq('id', t.id)));
+    await Promise.all(affected.map(t => saveTruck(() => supabase.from('trucks').update({ element_ids: t.elementIds }).eq('id', t.id))));
     await supabase.from('beam_elements').delete().eq('id', id);
-  }, [setTrucks]);
+  }, [setTrucks, saveTruck]);
 
   /** Contrôle à l'enregistrement : retire les produits déjà chargés dans un autre camion et prévient l'utilisateur. */
   const keepAssignable = useCallback((truckId: string, elementIds: string[]): string[] => {
     const { allowed, conflicts } = splitAssignableElements(trucksRef.current, truckId, elementIds);
     if (conflicts.size === 0) return elementIds;
-    const numbers = [...new Set([...conflicts.values()].map(t => t.number))].join(', ');
-    toast.error(conflicts.size === 1
-      ? `Produit non ajouté : il est déjà chargé dans le camion ${numbers}`
-      : `${conflicts.size} produits non ajoutés : ils sont déjà chargés dans un autre camion (${numbers})`);
+    toast.error(alreadyLoadedMessage(conflicts.size, [...conflicts.values()].map(t => t.number)));
     return allowed;
   }, []);
 
   const addTruck = useCallback(async (truck: Truck) => {
     const checked: Truck = { ...truck, elementIds: keepAssignable(truck.id, truck.elementIds) };
     setTrucks(prev => [...prev, checked]);
-    await supabase.from('trucks').insert({
+    await saveTruck(() => supabase.from('trucks').insert({
       id: checked.id, project_id: projectId, number: checked.number,
       date: checked.date, time: checked.time, element_ids: checked.elementIds,
       comment: checked.comment || '', team_id: checked.teamId || null,
       transporter: checked.transporter || '',
       handling_means: checked.handlingMeans || {},
-    } as any);
-  }, [projectId, keepAssignable, setTrucks]);
+    } as any));
+  }, [projectId, keepAssignable, setTrucks, saveTruck]);
 
   const updateTruck = useCallback(async (id: string, changes: Partial<Truck>) => {
     const updates = changes.elementIds !== undefined
@@ -295,18 +310,18 @@ export function DeliveryProvider({ children, projectId }: DeliveryProviderProps)
     if (updates.handlingMeans !== undefined) dbUpdates.handling_means = updates.handlingMeans;
     if ('forcedCategory' in updates) dbUpdates.forced_category = updates.forcedCategory || null;
     if ('forcedCategoryReason' in updates) dbUpdates.forced_category_reason = updates.forcedCategoryReason || null;
-    await supabase.from('trucks').update(dbUpdates).eq('id', id);
-  }, [keepAssignable, setTrucks]);
+    await saveTruck(() => supabase.from('trucks').update(dbUpdates).eq('id', id));
+  }, [keepAssignable, setTrucks, saveTruck]);
 
   const deleteTruck = useCallback(async (id: string) => {
     setTrucks(prev => prev.filter(t => t.id !== id));
-    await supabase.from('trucks').delete().eq('id', id);
-  }, [setTrucks]);
+    await saveTruck(() => supabase.from('trucks').delete().eq('id', id));
+  }, [setTrucks, saveTruck]);
 
   const deleteAllTrucks = useCallback(async () => {
     setTrucks([]);
-    await supabase.from('trucks').delete().eq('project_id', projectId);
-  }, [projectId, setTrucks]);
+    await saveTruck(() => supabase.from('trucks').delete().eq('project_id', projectId));
+  }, [projectId, setTrucks, saveTruck]);
 
   /** Remplace les produits d'un camion ; toute modification des produits annule la catégorie forcée. */
   const saveTruckElements = useCallback(async (truckId: string, compute: (current: string[]) => string[]) => {
@@ -316,9 +331,9 @@ export function DeliveryProvider({ children, projectId }: DeliveryProviderProps)
     const hadForced = !!truck.forcedCategory;
     setTrucks(prev => prev.map(t => t.id === truckId
       ? { ...t, elementIds, forcedCategory: undefined, forcedCategoryReason: undefined } : t));
-    await supabase.from('trucks').update({ element_ids: elementIds, forced_category: null, forced_category_reason: null } as any).eq('id', truckId);
+    await saveTruck(() => supabase.from('trucks').update({ element_ids: elementIds, forced_category: null, forced_category_reason: null } as any).eq('id', truckId));
     if (hadForced) toast.warning('La catégorie forcée a été réinitialisée suite à la modification des produits');
-  }, [setTrucks]);
+  }, [setTrucks, saveTruck]);
 
   const addElementsToTruck = useCallback(async (truckId: string, elementIds: string[]) => {
     const allowed = keepAssignable(truckId, elementIds);
