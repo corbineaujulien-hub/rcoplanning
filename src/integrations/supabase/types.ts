@@ -772,6 +772,7 @@ export type Database = {
         Returns: undefined
       }
       import_trucks: { Args: { p_rows: Json }; Returns: undefined }
+      is_backup_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       move_truck_element: {
         Args: { p_element_id: string; p_from: string; p_to: string }
         Returns: undefined

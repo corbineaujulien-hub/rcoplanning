@@ -3,6 +3,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import JSZip from "https://esm.sh/jszip@3.10.1";
 import { z } from "npm:zod@3";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -11,8 +12,8 @@ const corsHeaders = {
 
 const BUCKET = "sauvegardes-rco";
 const KEEP = 10;
-// Même compte que BACKUP_OWNER_EMAIL dans src/utils/backups.ts et que les règles du stockage.
-const BACKUP_OWNER_EMAIL = "julien.corbineau@rector.fr";
+// Deux appelants seulement : la tâche planifiée du lundi (secret partagé) et l'administrateur des sauvegardes.
+const ScheduledBodySchema = z.object({ scheduled: z.literal(true) }).strict();
 const ManualBodySchema = z.object({ manual: z.literal(true) }).strict();
 
 const CHILD_TABLES = [
@@ -187,66 +188,49 @@ async function runBackup() {
 }
 
 
-// Chaque lundi à 2h du matin (UTC)
-try {
-  Deno.cron("weekly-backup", "0 2 * * 1", async () => {
-    try {
-      await runBackup();
-    } catch (err) {
-      console.error("weekly-backup cron failed", err);
-    }
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
-} catch (err) {
-  console.error("Deno.cron unavailable", err);
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
-    // Le déclenchement HTTP est réservé au propriétaire ; la tâche planifiée appelle runBackup directement.
+    const body = await req.json().catch(() => null);
+
+    // 1. Tâche planifiée du lundi : authentifiée par le secret partagé de planification.
+    if (authenticateCronRequest(req) === null) {
+      if (!ScheduledBodySchema.safeParse(body).success) return json({ ok: false, error: "Requête invalide" }, 400);
+      // La sauvegarde dure plus longtemps que l'attente de l'appel planifié : elle se poursuit après la réponse.
+      // @ts-ignore EdgeRuntime est fourni par l'environnement d'exécution.
+      EdgeRuntime.waitUntil(runBackup().catch((err) => console.error("weekly-backup planifiée en échec", err)));
+      return json({ ok: true, scheduled: true }, 202);
+    }
+
+    // 2. Déclenchement manuel : utilisateur connecté, puis administrateur des sauvegardes uniquement.
     const authHeader = req.headers.get("Authorization") || "";
-    if (!authHeader.startsWith("Bearer ")) {
-      return new Response(JSON.stringify({ ok: false, error: "Non autorisé" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    if (!authHeader.startsWith("Bearer ")) return json({ ok: false, error: "Non autorisé" }, 401);
+    const { data: { user }, error: authError } = await createAdminClient().auth.getUser(authHeader.slice(7));
+    if (authError || !user) return json({ ok: false, error: "Non autorisé" }, 401);
+
+    // Le compte administrateur est défini uniquement par la fonction is_backup_admin de la base.
+    const asUser = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const { data: isAdmin, error: adminError } = await asUser.rpc("is_backup_admin");
+    if (adminError || isAdmin !== true) {
+      return json({ ok: false, error: "Accès réservé à l'administrateur des sauvegardes" }, 403);
     }
-    const admin = createAdminClient();
-    const { data: { user }, error: authError } = await admin.auth.getUser(authHeader.slice(7));
-    if (authError || !user) {
-      return new Response(JSON.stringify({ ok: false, error: "Non autorisé" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (user.email?.trim().toLowerCase() !== BACKUP_OWNER_EMAIL) {
-      return new Response(JSON.stringify({ ok: false, error: "Accès réservé au propriétaire des sauvegardes" }), {
-        status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    const parsed = ManualBodySchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) {
-      return new Response(JSON.stringify({ ok: false, error: parsed.error.flatten().fieldErrors }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+
+    const parsed = ManualBodySchema.safeParse(body);
+    if (!parsed.success) return json({ ok: false, error: parsed.error.flatten().fieldErrors }, 400);
+
     const result = await runBackup();
-    return new Response(
-      JSON.stringify({
-        ok: true,
-        total_projects: result.index.total_projects,
-        file: result.fileName,
-        size: result.size,
-      }),
-      { headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
+    return json({ ok: true, total_projects: result.index.total_projects, file: result.fileName, size: result.size });
   } catch (err) {
     console.error(err);
-    return new Response(JSON.stringify({ ok: false, error: String((err as Error).message ?? err) }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return json({ ok: false, error: String((err as Error).message ?? err) }, 500);
   }
 });

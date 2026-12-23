@@ -113,7 +113,7 @@ export function BackupsDialog({ open, onOpenChange }: { open: boolean; onOpenCha
             <HardDriveDownload className="h-5 w-5 text-accent" />
             Sauvegardes RCO Planning
           </DialogTitle>
-          <DialogDescription>Sauvegarde automatique : tous les lundis à 2h du matin.</DialogDescription>
+          <DialogDescription>Sauvegarde automatique : tous les lundis vers 2h du matin (3h en heure d'été).</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">

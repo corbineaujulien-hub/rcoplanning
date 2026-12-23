@@ -1,7 +1,12 @@
-/** Compte autorisé à consulter et déclencher les sauvegardes globales. */
-export const BACKUP_OWNER_EMAIL = 'julien.corbineau@rector.fr';
+import { supabase } from '@/integrations/supabase/client';
 
-/** Seul le compte propriétaire peut gérer les sauvegardes globales. */
-export function isBackupOwner(email: string | null | undefined): boolean {
-  return email?.trim().toLowerCase() === BACKUP_OWNER_EMAIL;
+/**
+ * Indique si l'utilisateur connecté est l'administrateur des sauvegardes globales.
+ * Le compte est défini à un seul endroit : la fonction is_backup_admin de la base,
+ * également utilisée par la fonction de sauvegarde et par les règles du stockage.
+ * Toute erreur vaut refus.
+ */
+export async function fetchIsBackupAdmin(): Promise<boolean> {
+  const { data, error } = await supabase.rpc('is_backup_admin');
+  return !error && data === true;
 }

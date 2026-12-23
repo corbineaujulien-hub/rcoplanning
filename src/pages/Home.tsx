@@ -32,7 +32,7 @@ import { calculateAdvScore, getScoreColorClass, AdvStatus, AdvCautionCustom, Adv
 import { fetchAllRows, fetchAllRpcRows } from '@/utils/fetchAll';
 import { fetchProjectTokens } from '@/utils/accessLinks';
 import { NO_VALUE } from '@/utils/constants';
-import { isBackupOwner } from '@/utils/backups';
+import { fetchIsBackupAdmin } from '@/utils/backups';
 
 interface ProjectRow {
   id: string;
@@ -64,7 +64,13 @@ interface ProgressRow {
 export default function Home() {
   const navigate = useNavigate();
   const { signOut, user } = useAuth();
-  const canManageBackups = isBackupOwner(user?.email);
+  const [canManageBackups, setCanManageBackups] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setCanManageBackups(false);
+    if (user?.id) fetchIsBackupAdmin().then(ok => { if (active) setCanManageBackups(ok); });
+    return () => { active = false; };
+  }, [user?.id]);
   const [creating, setCreating] = useState(false);
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [tokenByProject, setTokenByProject] = useState<Map<string, string>>(new Map());
