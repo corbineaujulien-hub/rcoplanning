@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import { Users } from 'lucide-react';
+import { formatUserName } from '@/utils/userName';
 import { useIsMobile } from '@/hooks/use-mobile';
 import {
   Tooltip,
@@ -14,14 +15,6 @@ interface PresenceUser {
   odisplayName: string;
   odisplayId: string;
   joinedAt: string;
-}
-
-function formatUserName(email: string): string {
-  const localPart = email.split('@')[0];
-  const parts = localPart.split('.');
-  return parts
-    .map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-    .join(' ');
 }
 
 function getDisplayName(user: { email?: string | null } | null): string {

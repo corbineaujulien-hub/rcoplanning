@@ -1,3 +1,4 @@
+import type { HistoryEntry } from '@/utils/planningHistory';
 import { BeamElement, ForecastedTransport, ForecastWeek, Plan, ProjectInfo, Team, Truck } from '@/types/delivery';
 
 // Conversions « ligne de la base → objet de l'application ».
@@ -9,6 +10,7 @@ export const ELEMENT_COLUMNS = 'id, repere, zone, product_type, section, length,
 export const PROJECT_INFO_COLUMNS = 'id, otp_number, site_name, client_name, site_address, conductor, subcontractor, contact_name, contact_phone, business_manager, design_manager, show_saturdays, show_sundays, database_complete, database_comment, supply_only, forecasted_transports, forecast_period_start, forecast_period_end';
 export const FORECAST_WEEK_COLUMNS = 'id, project_id, year, week_number, team_index';
 export const TEAM_COLUMNS = 'id, project_id, name, sort_order';
+export const HISTORY_COLUMNS = 'id, truck_number, action, old_value, new_value, batch_id, user_email, created_at';
 
 export function truckFromRow(t: any): Truck {
   return {
@@ -60,5 +62,13 @@ export function planFromRow(p: any): Plan {
     id: p.id, name: p.name || '', zones: (p.zones as string[]) || [],
     productTypes: (p.product_types as string[]) || [], detectedReperes: (p.detected_reperes as string[]) || [],
     pdfDataUrl: p.pdf_data_url || '',
+  };
+}
+
+export function historyEntryFromRow(h: any): HistoryEntry {
+  return {
+    id: h.id, truckNumber: h.truck_number || '', action: h.action,
+    oldValue: h.old_value ?? null, newValue: h.new_value ?? null,
+    batchId: h.batch_id ?? null, userEmail: h.user_email || '', createdAt: h.created_at,
   };
 }

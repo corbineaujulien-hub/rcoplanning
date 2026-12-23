@@ -35,6 +35,8 @@ export interface ProjectBundle {
   adv_relances: any[];
   adv_historique: any[];
   adv_caution_tracking?: any[];
+  /** Historique des modifications du planning (absent des archives antérieures à sa mise en place). */
+  planning_history?: any[];
 }
 
 /** Toutes les lignes d'une table pour un chantier (lecture paginée commune, triée par identifiant). */
@@ -46,7 +48,7 @@ export async function fetchProjectBundle(projectId: string): Promise<ProjectBund
   const { data: project, error } = await sb.from('projects').select('*').eq('id', projectId).single();
   if (error) throw error;
   const [teams, beam_elements, trucks, plans, forecast_weeks, forecast_slots, forecast_history,
-    adv_status, adv_cautions_custom, adv_relances, adv_historique, adv_caution_tracking] = await Promise.all([
+    adv_status, adv_cautions_custom, adv_relances, adv_historique, adv_caution_tracking, planning_history] = await Promise.all([
     fetchAll('teams', projectId),
     fetchAll('beam_elements', projectId),
     fetchAll('trucks', projectId),
@@ -59,12 +61,13 @@ export async function fetchProjectBundle(projectId: string): Promise<ProjectBund
     fetchAll('adv_relances', projectId),
     fetchAll('adv_historique', projectId),
     fetchAll('adv_caution_tracking', projectId),
+    fetchAll('planning_history', projectId),
   ]);
   return {
     formatVersion: ARCHIVE_FORMAT_VERSION,
     exportedAt: new Date().toISOString(),
     project, teams, beam_elements, trucks, plans, forecast_weeks, forecast_slots,
-    forecast_history, adv_status, adv_cautions_custom, adv_relances, adv_historique, adv_caution_tracking,
+    forecast_history, adv_status, adv_cautions_custom, adv_relances, adv_historique, adv_caution_tracking, planning_history,
   };
 }
 
@@ -263,6 +266,31 @@ export async function readArchiveFile(file: File): Promise<ProjectBundle> {
 }
 
 
+/** Appelle une fonction de la base par lots de 500 lignes (au moins une fois si `always`). */
+async function callBatched(fn: string, rows: any[], params: (batch: any[], last: boolean) => Record<string, unknown>, always = false) {
+  const SIZE = 500;
+  for (let i = 0; i < rows.length || (always && i === 0); i += SIZE) {
+    const { error } = await sb.rpc(fn, params(rows.slice(i, i + SIZE), i + SIZE >= rows.length));
+    if (error) throw error;
+  }
+}
+
+/** Historique d'une archive rattaché au chantier recréé : nouveaux identifiants de camion et de lot. */
+export function remapHistoryRows(rows: any[], truckIdMap: Map<string, string>): any[] {
+  const batchIdMap = new Map<string, string>();
+  const newBatch = (id: string) => batchIdMap.get(id) || (batchIdMap.set(id, crypto.randomUUID()), batchIdMap.get(id)!);
+  return rows.map(r => ({
+    truck_id: r.truck_id ? (truckIdMap.get(r.truck_id) || null) : null,
+    truck_number: r.truck_number ?? '',
+    action: r.action,
+    old_value: r.old_value ?? null,
+    new_value: r.new_value ?? null,
+    batch_id: r.batch_id ? newBatch(r.batch_id) : null,
+    user_email: r.user_email ?? '',
+    created_at: r.created_at,
+  }));
+}
+
 async function insertBatched(table: string, rows: any[]) {
   const SIZE = 500;
   for (let i = 0; i < rows.length; i += SIZE) {
@@ -310,17 +338,24 @@ export async function importProjectBundle(bundle: ProjectBundle, otpNumber?: str
   // archive qui en contiendrait un en double, il reste dans le premier camion.
   const truckElementIds = keepFirstTruckPerElement(bundle.trucks.map(t =>
     ((t.element_ids as string[]) || []).map(id => elemIdMap.get(id)).filter(Boolean) as string[]));
+  const truckIdMap = new Map<string, string>();
   const truckRows = bundle.trucks.map((t, index) => {
-    const { id: _i, created_at: _cc, project_id: _p, team_id, element_ids: _e, ...rest } = t;
+    const { id: oldId, created_at: _cc, project_id: _p, team_id, element_ids: _e, ...rest } = t;
+    const nid = crypto.randomUUID();
+    truckIdMap.set(oldId, nid);
     return {
       ...rest,
-      id: crypto.randomUUID(),
+      id: nid,
       project_id: newProjectId,
       team_id: team_id ? (teamIdMap.get(team_id) || null) : null,
       element_ids: truckElementIds[index],
     };
   });
-  await insertBatched('trucks', truckRows);
+  // Les camions recréés ne génèrent aucune ligne d'historique : l'historique de l'archive est restauré tel quel,
+  // suivi d'une seule ligne « Réimportation du chantier ».
+  await callBatched('import_trucks', truckRows, batch => ({ p_rows: batch }));
+  await callBatched('import_planning_history', remapHistoryRows(bundle.planning_history || [], truckIdMap),
+    (batch, last) => ({ p_project_id: newProjectId, p_rows: batch, p_done: last }), true);
 
   const simple = (rows: any[]) => rows.map(r => {
     const { id: _i, created_at: _c2, updated_at: _u2, project_id: _p, ...rest } = r;

@@ -24,6 +24,7 @@ const CHILD_TABLES = [
   "adv_relances",
   "adv_historique",
   "adv_caution_tracking",
+  "planning_history",
 ] as const;
 
 // Même règle de nettoyage que src/utils/fileNames.ts (cleanFileName) — à garder identique :

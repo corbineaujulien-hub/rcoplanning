@@ -3,6 +3,8 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { ProjectInfo, BeamElement, Truck, Plan, Team, DEFAULT_PROJECT_INFO, ForecastWeek, ForecastedTransport } from '@/types/delivery';
 import { fetchAllRows } from '@/utils/fetchAll';
 import { ELEMENT_COLUMNS, FORECAST_WEEK_COLUMNS, PROJECT_INFO_COLUMNS, TEAM_COLUMNS, TRUCK_COLUMNS, elementFromRow, forecastWeekFromRow, planFromRow, projectInfoFromRow, teamFromRow, truckFromRow } from '@/utils/rowMappers';
+import type { BulkSummary } from '@/utils/planningHistory';
+import type { TruckDateChange } from '@/utils/truckShift';
 import { alreadyLoadedMessage, parseAlreadyLoadedError, splitAssignableElements } from '@/utils/truckElements';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -27,6 +29,8 @@ interface DeliveryContextType {
   deleteAllTrucks: () => void;
   addElementsToTruck: (truckId: string, elementIds: string[]) => void;
   removeElementFromTruck: (truckId: string, elementId: string) => void;
+  moveElementBetweenTrucks: (sourceTruckId: string, targetTruckId: string, elementId: string) => void;
+  updateTrucksBulk: (changes: TruckDateChange[], summary: BulkSummary) => void;
   getElementById: (id: string) => BeamElement | undefined;
   getTruckElements: (truckId: string) => BeamElement[];
   getUnassignedElements: () => BeamElement[];
@@ -320,7 +324,21 @@ export function DeliveryProvider({ children, projectId }: DeliveryProviderProps)
 
   const deleteAllTrucks = useCallback(async () => {
     setTrucks([]);
-    await saveTruck(() => supabase.from('trucks').delete().eq('project_id', projectId));
+    // Une seule opération côté base, avec sa ligne de synthèse dans l'historique.
+    await saveTruck(() => (supabase as any).rpc('delete_all_trucks', { p_project_id: projectId }));
+  }, [projectId, setTrucks, saveTruck]);
+
+  /** Change la date et l'heure de plusieurs camions en une seule opération (« Décaler », glisser-déposer groupé). */
+  const updateTrucksBulk = useCallback(async (changes: TruckDateChange[], summary: BulkSummary) => {
+    if (changes.length === 0) return;
+    const byId = new Map(changes.map(c => [c.id, c]));
+    setTrucks(prev => prev.map(t => {
+      const c = byId.get(t.id);
+      return c ? { ...t, date: c.date ?? t.date, time: c.time ?? t.time } : t;
+    }));
+    await saveTruck(() => (supabase as any).rpc('bulk_update_trucks', {
+      p_project_id: projectId, p_changes: changes, p_summary: summary,
+    }));
   }, [projectId, setTrucks, saveTruck]);
 
   /** Remplace les produits d'un camion ; toute modification des produits annule la catégorie forcée. */
@@ -343,6 +361,24 @@ export function DeliveryProvider({ children, projectId }: DeliveryProviderProps)
   const removeElementFromTruck = useCallback(async (truckId: string, elementId: string) => {
     await saveTruckElements(truckId, current => current.filter(eid => eid !== elementId));
   }, [saveTruckElements]);
+
+  /** Déplace un produit d'un camion à un autre en une seule opération ; la catégorie forcée des deux camions est annulée. */
+  const moveElementBetweenTrucks = useCallback(async (sourceTruckId: string, targetTruckId: string, elementId: string) => {
+    if (sourceTruckId === targetTruckId) return;
+    const source = trucksRef.current.find(t => t.id === sourceTruckId);
+    const target = trucksRef.current.find(t => t.id === targetTruckId);
+    if (!source || !target) return;
+    const hadForced = !!source.forcedCategory || !!target.forcedCategory;
+    setTrucks(prev => prev.map(t => {
+      if (t.id === sourceTruckId) return { ...t, elementIds: t.elementIds.filter(id => id !== elementId), forcedCategory: undefined, forcedCategoryReason: undefined };
+      if (t.id === targetTruckId) return { ...t, elementIds: [...t.elementIds.filter(id => id !== elementId), elementId], forcedCategory: undefined, forcedCategoryReason: undefined };
+      return t;
+    }));
+    await saveTruck(() => (supabase as any).rpc('move_truck_element', {
+      p_element_id: elementId, p_from: sourceTruckId, p_to: targetTruckId,
+    }));
+    if (hadForced) toast.warning('La catégorie forcée a été réinitialisée suite à la modification des produits');
+  }, [setTrucks, saveTruck]);
 
   const getElementById = useCallback((id: string) => elements.find(el => el.id === id), [elements]);
   const getTruckElements = useCallback((truckId: string) => {
@@ -480,6 +516,7 @@ export function DeliveryProvider({ children, projectId }: DeliveryProviderProps)
       projectInfo, elements, trucks, plans, teams, forecastWeeks, projectId, loading,
       setProjectInfo, setElements, addElements, updateElement, deleteElement,
       addTruck, updateTruck, deleteTruck, deleteAllTrucks, addElementsToTruck, removeElementFromTruck,
+      moveElementBetweenTrucks, updateTrucksBulk,
       getElementById, getTruckElements, getUnassignedElements, isElementAssigned, getTrucksForDate,
       addPlan, updatePlan, deletePlan,
       addTeam, updateTeam, deleteTeam,

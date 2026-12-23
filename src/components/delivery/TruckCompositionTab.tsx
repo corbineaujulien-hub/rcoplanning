@@ -2,8 +2,8 @@ import { STATUS_GREEN, STATUS_ORANGE, STATUS_RED } from '@/utils/colors';
 import { NO_VALUE } from '@/utils/constants';
 import { today as getToday } from '@/utils/dates';
 import { computeForecast } from '@/utils/forecast';
-import { parseLocalDate, toLocalISODate, formatDateFR, formatDayMonthFR, formatDateLongFR, formatMonthFR } from '@/utils/dates';
-import { visibleWeekDays, isNonWorkingDay as isNonWorkingDayRule, addWorkingDays as addWorkingDaysRule } from '@/utils/workingDays';
+import { toLocalISODate, formatDateFR, formatDayMonthFR, formatDateLongFR, formatMonthFR } from '@/utils/dates';
+import { visibleWeekDays } from '@/utils/workingDays';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { toast } from 'sonner';
@@ -25,17 +25,20 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Label } from '@/components/ui/label';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ChevronLeft, ChevronRight, ChevronDown, Truck as TruckIcon, Filter, X, Trash2, MessageSquare, Search, Weight, Ruler, Factory, Package, FileText, List, ArrowRightLeft, Users, MapPin, Wrench, AlertTriangle } from 'lucide-react';
-import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, addMonths, subMonths, addWeeks, subWeeks, addDays, subDays, isSameMonth, isToday, addHours, getISOWeek } from 'date-fns';
+import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, addMonths, subMonths, addWeeks, subWeeks, addDays, subDays, isSameMonth, isToday, getISOWeek } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import NewTruckModal from './NewTruckModal';
 import TruckDetailModal from './TruckDetailModal';
 import { TransportAlertModal, MultiSiteAlertModal } from './AlertModal';
 import ShiftCalendarDialog from './ShiftCalendarDialog';
+import PlanningHistoryDialog from './PlanningHistoryDialog';
+import { computeShiftedTrucks } from '@/utils/truckShift';
+import { moveSummary, shiftSummary } from '@/utils/planningHistory';
 
 const HOURS = Array.from({ length: 15 }, (_, i) => i + 6);
 
 export default function TruckCompositionTab() {
-  const { elements, trucks, getTrucksForDate, getTruckElements, addTruck, addElementsToTruck, removeElementFromTruck, deleteTruck, deleteAllTrucks, updateTruck, isElementAssigned, plans, projectInfo, teams, initialDate, compositionTabOpened, setCompositionTabOpened, savedViewMode, setSavedViewMode, savedCurrentDate, setSavedCurrentDate } = useDelivery();
+  const { elements, trucks, getTrucksForDate, getTruckElements, addTruck, addElementsToTruck, removeElementFromTruck, deleteTruck, deleteAllTrucks, updateTruck, moveElementBetweenTrucks, updateTrucksBulk, projectId, isElementAssigned, plans, projectInfo, teams, initialDate, compositionTabOpened, setCompositionTabOpened, savedViewMode, setSavedViewMode, savedCurrentDate, setSavedCurrentDate } = useDelivery();
   const hasMultipleTeams = teams.length > 1;
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [recapPivotMode, setRecapPivotMode] = useState<'usine' | 'product'>('usine');
@@ -461,14 +464,16 @@ export default function TruckCompositionTab() {
     (e.currentTarget as HTMLElement).classList.remove('drag-over');
     const type = e.dataTransfer.getData('text/plain');
     if (type === 'trucks') {
-      const isMultiple = draggedTruckIds.length > 1;
-      draggedTruckIds.forEach(id => {
-        const updates: Partial<Truck> = { date: dateStr };
-        if (!isMultiple && hour !== undefined) {
-          updates.time = `${String(hour).padStart(2, '0')}:00`;
-        }
-        updateTruck(id, updates);
-      });
+      if (draggedTruckIds.length > 1) {
+        // Plusieurs camions déposés ensemble : une seule opération (et une seule ligne de synthèse dans l'historique).
+        updateTrucksBulk(draggedTruckIds.map(id => ({ id, date: dateStr })), moveSummary(dateStr));
+      } else {
+        draggedTruckIds.forEach(id => {
+          const updates: Partial<Truck> = { date: dateStr };
+          if (hour !== undefined) updates.time = `${String(hour).padStart(2, '0')}:00`;
+          updateTruck(id, updates);
+        });
+      }
       setDraggedTruckIds([]);
       setSelectedTruckIds(new Set());
     } else {
@@ -484,38 +489,10 @@ export default function TruckCompositionTab() {
     (e.currentTarget as HTMLElement).classList.remove('drag-over');
   };
 
-  // Jour non travaillé du chantier : dimanche / samedi s'ils sont masqués, et jours fériés
-  const isNonWorkingDay = (date: Date): boolean => isNonWorkingDayRule(date, weekendOptions);
-  const addWorkingDays = (date: Date, days: number): Date => addWorkingDaysRule(date, days, weekendOptions);
-
-  // Shift trucks logic
+  // Décalage : la règle est dans src/utils/truckShift.ts ; tous les camions partent en une seule opération.
   const handleShiftConfirm = (selectedIds: Set<string>, type: 'weeks' | 'days' | 'hours', val: number) => {
-    selectedIds.forEach(truckId => {
-      const truck = trucks.find(t => t.id === truckId);
-      if (!truck) return;
-      const baseDate = parseLocalDate(truck.date);
-
-      if (type === 'weeks') {
-        const newDate = addWorkingDays(baseDate, val * 5);
-        updateTruck(truckId, { date: toLocalISODate(newDate) });
-      } else if (type === 'days') {
-        const newDate = addWorkingDays(baseDate, val);
-        updateTruck(truckId, { date: toLocalISODate(newDate) });
-      } else {
-        const [h, m] = truck.time.split(':').map(Number);
-        const dateTime = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), h, m);
-        const shifted = addHours(dateTime, val);
-        let finalDate = new Date(shifted);
-        while (isNonWorkingDay(finalDate)) {
-          finalDate.setDate(finalDate.getDate() + 1);
-        }
-        updateTruck(truckId, {
-          date: toLocalISODate(finalDate),
-          time: format(shifted, 'HH:mm'),
-        });
-      }
-    });
-
+    const selected = trucks.filter(t => selectedIds.has(t.id));
+    updateTrucksBulk(computeShiftedTrucks(selected, type, val, weekendOptions), shiftSummary(type, val));
     setShowShiftDialog(false);
   };
 
@@ -903,7 +880,7 @@ export default function TruckCompositionTab() {
 
         {/* Right panel - calendar */}
         <div className="flex-1 flex flex-col min-w-0">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
               <Button variant="outline" size="icon" onClick={() => navigate(-1)}><ChevronLeft className="h-4 w-4" /></Button>
               <h2 className="text-lg font-semibold capitalize min-w-[200px] text-center">
@@ -911,7 +888,7 @@ export default function TruckCompositionTab() {
               </h2>
               <Button variant="outline" size="icon" onClick={() => navigate(1)}><ChevronRight className="h-4 w-4" /></Button>
             </div>
-            <div className="flex gap-1">
+            <div className="flex flex-wrap justify-end gap-1">
               <Button variant={viewMode === 'month' ? 'default' : 'outline'} size="sm" onClick={() => setViewMode('month')}>Mois</Button>
               <Button variant={viewMode === 'week' ? 'default' : 'outline'} size="sm" onClick={() => setViewMode('week')}>Semaine</Button>
               <Button variant={viewMode === 'day' ? 'default' : 'outline'} size="sm" onClick={() => setViewMode('day')}>Jour</Button>
@@ -990,10 +967,13 @@ export default function TruckCompositionTab() {
                   <Button variant="outline" size="sm" onClick={() => setShowShiftDialog(true)}>
                     <ArrowRightLeft className="h-4 w-4 mr-1" /> Décaler
                   </Button>
-                  <Button variant="destructive" size="sm" onClick={() => setConfirmDeleteAll(true)}>
-                    <Trash2 className="h-4 w-4 mr-1" /> Supprimer tout
-                  </Button>
                 </>
+              )}
+              <PlanningHistoryDialog projectId={projectId} siteLabel={projectInfo.siteName} />
+              {trucks.length > 0 && (
+                <Button variant="destructive" size="sm" onClick={() => setConfirmDeleteAll(true)}>
+                  <Trash2 className="h-4 w-4 mr-1" /> Supprimer tout
+                </Button>
               )}
             </div>
           </div>
@@ -1160,8 +1140,7 @@ export default function TruckCompositionTab() {
                               try {
                                 const { sourceTruckId, elementId } = JSON.parse(transferData);
                                 if (sourceTruckId !== truck.id) {
-                                  removeElementFromTruck(sourceTruckId, elementId);
-                                  addElementsToTruck(truck.id, [elementId]);
+                                  moveElementBetweenTrucks(sourceTruckId, truck.id, elementId);
                                 }
                               } catch {}
                               return;

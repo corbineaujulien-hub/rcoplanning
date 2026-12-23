@@ -370,6 +370,54 @@ export type Database = {
         }
         Relationships: []
       }
+      planning_history: {
+        Row: {
+          action: string
+          batch_id: string | null
+          created_at: string
+          id: string
+          new_value: Json | null
+          old_value: Json | null
+          project_id: string
+          truck_id: string | null
+          truck_number: string
+          user_email: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          batch_id?: string | null
+          created_at?: string
+          id?: string
+          new_value?: Json | null
+          old_value?: Json | null
+          project_id: string
+          truck_id?: string | null
+          truck_number?: string
+          user_email?: string
+        }
+        Update: {
+          action?: string
+          batch_id?: string | null
+          created_at?: string
+          id?: string
+          new_value?: Json | null
+          old_value?: Json | null
+          project_id?: string
+          truck_id?: string | null
+          truck_number?: string
+          user_email?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planning_history_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       plans: {
         Row: {
           created_at: string | null
@@ -666,9 +714,30 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      bulk_update_trucks: {
+        Args: { p_changes: Json; p_project_id: string; p_summary: Json }
+        Returns: number
+      }
       create_project: { Args: Record<PropertyKey, never>; Returns: Json }
+      delete_all_trucks: { Args: { p_project_id: string }; Returns: number }
       delete_project: { Args: { p_token: string }; Returns: boolean }
       delete_project_by_id: { Args: { p_project_id: string }; Returns: boolean }
+      import_planning_history: {
+        Args: { p_done: boolean; p_project_id: string; p_rows: Json }
+        Returns: undefined
+      }
+      import_trucks: { Args: { p_rows: Json }; Returns: undefined }
+      move_truck_element: {
+        Args: { p_element_id: string; p_from: string; p_to: string }
+        Returns: undefined
+      }
+      planning_history_reperes: { Args: { p_ids: string[] }; Returns: Json }
+      planning_history_users: {
+        Args: { p_project_id: string }
+        Returns: {
+          user_email: string
+        }[]
+      }
       project_progress_summary: {
         Args: Record<PropertyKey, never>
         Returns: {

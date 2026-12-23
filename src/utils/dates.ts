@@ -98,3 +98,10 @@ export function writeExcelDateCell(sheet: Record<string, any>, address: string, 
   };
   delete sheet[address].w;
 }
+
+/** Instant (UTC) du début d'un jour local AAAA-MM-JJ, décalé de n jours : bornes d'un filtre de période sur un horodatage. */
+export function localDayStartISO(day: string, offsetDays = 0): string {
+  const d = parseLocalDate(day);
+  d.setDate(d.getDate() + offsetDays);
+  return d.toISOString();
+}
