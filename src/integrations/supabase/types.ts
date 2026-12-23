@@ -754,6 +754,22 @@ export type Database = {
           },
         ]
       }
+      user_activity: {
+        Row: {
+          last_seen_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          last_seen_at?: string
+          user_id: string
+        }
+        Update: {
+          last_seen_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -773,6 +789,16 @@ export type Database = {
       }
       import_trucks: { Args: { p_rows: Json }; Returns: undefined }
       is_backup_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      list_user_accounts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_at: string
+          email: string
+          last_seen_at: string
+          last_sign_in_at: string
+          user_id: string
+        }[]
+      }
       move_truck_element: {
         Args: { p_element_id: string; p_from: string; p_to: string }
         Returns: undefined
@@ -794,6 +820,7 @@ export type Database = {
           total_weight: number
         }[]
       }
+      touch_last_seen: { Args: Record<PropertyKey, never>; Returns: boolean }
       validate_token: { Args: { p_token: string }; Returns: Json }
     }
     Enums: {

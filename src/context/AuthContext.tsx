@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { startLastSeenTracking } from '@/utils/userActivity';
 
 interface AuthContextType {
   session: Session | null;
@@ -35,6 +36,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // Dernière activité : signalée en arrière-plan, sans retarder l'affichage.
+  const userId = session?.user?.id;
+  useEffect(() => (userId ? startLastSeenTracking(userId) : undefined), [userId]);
 
   const signOut = async () => {
     await supabase.auth.signOut();

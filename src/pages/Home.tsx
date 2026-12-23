@@ -16,6 +16,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Truck, Plus, Search, FolderOpen, Trash2, Archive, ArchiveRestore, User, Users, Calendar, LogOut, BarChart3, ClipboardCheck, Package, Upload, HardDriveDownload } from 'lucide-react';
 import { toast } from 'sonner';
 import { BackupsDialog } from '@/components/BackupsDialog';
+import { AccountsDialog } from '@/components/AccountsDialog';
+import { ACCOUNTS_LABELS } from '@/utils/userActivity';
 import { exportProjectArchiveZip, readArchiveFile, importProjectBundle, summarizeBundle, ProjectBundle, readGlobalBackupFile, importGlobalBackup, GlobalBackupFile } from '@/utils/projectArchive';
 
 import { useProjectsPresence } from '@/hooks/useProjectsPresence';
@@ -86,6 +88,7 @@ export default function Home() {
   const [advCautions, setAdvCautions] = useState<AdvCautionRow[]>([]);
   const [archivingId, setArchivingId] = useState<string | null>(null);
   const [backupsOpen, setBackupsOpen] = useState(false);
+  const [accountsOpen, setAccountsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importBundle, setImportBundle] = useState<ProjectBundle | null>(null);
   const [importOtp, setImportOtp] = useState('');
@@ -434,10 +437,17 @@ export default function Home() {
                 Sauvegardes
               </Button>
             )}
+            {canManageBackups && (
+              <Button variant="outline" size="lg" onClick={() => setAccountsOpen(true)}>
+                <Users className="h-4 w-4 mr-2" />
+                {ACCOUNTS_LABELS.button}
+              </Button>
+            )}
           </CardContent>
         </Card>
 
         {canManageBackups && <BackupsDialog open={backupsOpen} onOpenChange={setBackupsOpen} />}
+        {canManageBackups && <AccountsDialog open={accountsOpen} onOpenChange={setAccountsOpen} />}
 
         <Dialog open={importOpen} onOpenChange={o => { if (importing) return; setImportOpen(o); if (!o) { setImportBundle(null); setGlobalBackup(null); setImportOtp(''); } }}>
           <DialogContent className="w-fit max-w-[95vw]">

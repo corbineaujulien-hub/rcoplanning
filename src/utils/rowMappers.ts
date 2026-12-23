@@ -1,4 +1,5 @@
 import type { HistoryEntry } from '@/utils/planningHistory';
+import type { UserAccount } from '@/utils/userActivity';
 import type { FactoryDistance } from '@/utils/location';
 import { BeamElement, ForecastedTransport, ForecastWeek, Plan, ProjectInfo, Team, Truck } from '@/types/delivery';
 
@@ -81,4 +82,11 @@ export function historyEntryFromRow(h: any): HistoryEntry {
 
 export function distanceFromRow(d: any): FactoryDistance {
   return { factoryCode: d.factory_code, distanceKm: Number(d.distance_km), durationMin: Number(d.duration_min), computedAt: d.computed_at };
+}
+
+export function userAccountFromRow(a: any): UserAccount {
+  return {
+    userId: a.user_id, email: a.email || '', createdAt: a.created_at,
+    lastSignInAt: a.last_sign_in_at ?? null, lastSeenAt: a.last_seen_at ?? null,
+  };
 }
