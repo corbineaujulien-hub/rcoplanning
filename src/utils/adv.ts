@@ -1,4 +1,5 @@
-import { toLocalISODate } from './dates';
+import { toLocalISODate, today as getToday } from './dates';
+import { countWorkingDays } from './workingDays';
 import { addDays, subMonths, format } from 'date-fns';
 
 export type AdvDemarcheKey =
@@ -123,14 +124,50 @@ export function calculateAdvScore(
   return Math.round((completed / applicable.length) * 100);
 }
 
+/** Seuil du score ADV à partir duquel un dossier est « conforme ». */
+export const ADV_CONFORME_THRESHOLD = 99;
+/** Niveau d'alerte : nombre de jours ouvrés avant démarrage. */
+export const ADV_CRITICAL_WORKING_DAYS = 5;
+export const ADV_IMPORTANT_WORKING_DAYS = 10;
+
+export type AdvAlertLevel = 'Critique' | 'Important' | 'À compléter' | 'Conforme';
+
+export function isAdvConforme(score: number): boolean {
+  return score >= ADV_CONFORME_THRESHOLD;
+}
+
+/** Le chantier a démarré si sa date de démarrage est aujourd'hui ou passée. */
+export function hasProjectStarted(startDate: Date, today: Date = getToday()): boolean {
+  const start = new Date(startDate); start.setHours(0, 0, 0, 0);
+  const now = new Date(today); now.setHours(0, 0, 0, 0);
+  return start.getTime() <= now.getTime();
+}
+
+/**
+ * Niveau d'alerte ADV d'un chantier :
+ *  dossier complet → Conforme ; pas de date de démarrage → À compléter ;
+ *  chantier démarré et dossier incomplet → Critique ;
+ *  ≤ 5 jours ouvrés avant démarrage → Critique ; ≤ 10 → Important ; au-delà → À compléter.
+ * Jours ouvrés standard (hors week-ends et jours fériés), indépendants des options du chantier.
+ */
+export function getAdvAlertLevel(score: number, startDate: Date | null, today: Date = getToday()): AdvAlertLevel {
+  if (isAdvConforme(score)) return 'Conforme';
+  if (!startDate) return 'À compléter';
+  if (hasProjectStarted(startDate, today)) return 'Critique';
+  const workingDays = countWorkingDays(today, startDate);
+  if (workingDays <= ADV_CRITICAL_WORKING_DAYS) return 'Critique';
+  if (workingDays <= ADV_IMPORTANT_WORKING_DAYS) return 'Important';
+  return 'À compléter';
+}
+
 export function getScoreHexColor(score: number): string {
-  if (score >= 99) return '#16a34a';
+  if (isAdvConforme(score)) return '#16a34a';
   if (score >= 51) return '#f97316';
   return '#dc2626';
 }
 
 export function getScoreColorClass(score: number): string {
-  if (score >= 99) return 'text-green-600';
+  if (isAdvConforme(score)) return 'text-green-600';
   if (score >= 51) return 'text-orange-500';
   return 'text-red-600';
 }
@@ -186,6 +223,22 @@ export function findRelanceRules(
   status: string
 ): RelanceRule[] {
   return RELANCE_RULES.filter(r => r.demarche === demarche && r.status === status);
+}
+
+/** Relances à créer quand une démarche passe à un statut (échéances en AAAA-MM-JJ). */
+export function buildRelances(
+  demarche: AdvDemarcheKey | 'caution_custom',
+  newStatus: string,
+  label: string,
+  changeDate: Date,
+  startDate: Date | null,
+): { type: string; echeance: string }[] {
+  const out: { type: string; echeance: string }[] = [];
+  findRelanceRules(demarche, newStatus).forEach(rule => {
+    const echeance = rule.computeEcheance(changeDate, startDate);
+    if (echeance) out.push({ type: `${label} — ${rule.label}`, echeance: toLocalISODate(echeance) });
+  });
+  return out;
 }
 
 export function isRelanceEchue(echeance: string, today = new Date()): boolean {

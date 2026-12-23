@@ -1,3 +1,4 @@
+import { normalizeProductType } from '@/utils/productTypes';
 import { parseLocalDate, formatDateFR, writeExcelDateCell } from '@/utils/dates';
 import { buildFileName, chantierFileLabel } from '@/utils/fileNames';
 import { useState, useRef, useMemo } from 'react';
@@ -47,7 +48,7 @@ function mapRow(row: Record<string, unknown>, index: number): BeamElement {
     id: crypto.randomUUID(),
     repere: repereVal != null ? String(repereVal).trim() : `REP-${index + 1}`,
     zone: String(findColumn(row, ZONE_ALIASES) ?? '').trim(),
-    productType: String(findColumn(row, TYPE_ALIASES) ?? '').trim(),
+    productType: normalizeProductType(findColumn(row, TYPE_ALIASES)),
     section: String(findColumn(row, SECTION_ALIASES) ?? '').trim(),
     length: lengthVal != null ? parseFloat(String(lengthVal).replace(',', '.')) || 0 : 0,
     weight: weightVal != null ? parseFloat(String(weightVal).replace(',', '.')) || 0 : 0,
@@ -284,7 +285,7 @@ export default function DatabaseTab() {
         id: crypto.randomUUID(),
         repere: cols[0]?.trim() ?? '',
         zone: cols[1]?.trim() ?? '',
-        productType: cols[2]?.trim() ?? '',
+        productType: normalizeProductType(cols[2]),
         section: cols[3]?.trim() ?? '',
         length: parseFloat((cols[4] ?? '').replace(',', '.')) || 0,
         weight: parseFloat((cols[5] ?? '').replace(',', '.')) || 0,

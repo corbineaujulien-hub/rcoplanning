@@ -1,5 +1,8 @@
 export const SUPPLY_ONLY_LABEL = 'Fourniture seule';
 export const SUPPLY_ONLY_COLOR = '#1e3a5f';
+/** Seul libellé pour l'absence de conducteur de travaux. */
+export const UNASSIGNED_CONDUCTOR = 'Conducteur à désigner';
+export const UNASSIGNED_POSEUR = 'Poseur à désigner';
 
 export interface SupplyOnlyProject {
   supply_only?: boolean | null;
@@ -19,17 +22,17 @@ export function formatCDTLabel(cdt: string | null | undefined): string {
 
 export function getDisplayCDT(p: SupplyOnlyProject): string {
   if (p.supply_only) return p.design_manager?.trim() || p.client_name?.trim() || 'Client non renseigné';
-  return stripPhone(p.conductor || '') || 'CDT à désigner';
+  return stripPhone(p.conductor || '') || UNASSIGNED_CONDUCTOR;
 }
 
 export function getDisplayPoseur(p: SupplyOnlyProject): string {
   if (p.supply_only) return SUPPLY_ONLY_LABEL;
-  return p.subcontractor || 'Poseur à désigner';
+  return p.subcontractor || UNASSIGNED_POSEUR;
 }
 
 export function getFilterCDT(p: SupplyOnlyProject): string {
   if (p.supply_only) return SUPPLY_ONLY_LABEL;
-  return stripPhone(p.conductor || '') || 'CDT à désigner';
+  return stripPhone(p.conductor || '') || UNASSIGNED_CONDUCTOR;
 }
 
 export const UNASSIGNED_CDE = 'CDE à désigner';
@@ -52,7 +55,28 @@ export function getProjectInfoDisplayCDT(p: { supplyOnly?: boolean; designManage
   return getDisplayCDT({ supply_only: p.supplyOnly, design_manager: p.designManager, client_name: p.clientName, conductor: p.conductor });
 }
 
-export function getFilterPoseur(p: SupplyOnlyProject): string {
-  if (p.supply_only) return SUPPLY_ONLY_LABEL;
-  return p.subcontractor || 'Poseur à désigner';
+export interface HeaderProjectInfo {
+  supplyOnly?: boolean;
+  designManager?: string | null;
+  clientName: string;
+  conductor: string;
+  subcontractor?: string | null;
+  contactPhone?: string | null;
+}
+
+/**
+ * Lignes « Conducteur » et « Poseur » d'un en-tête (écran, PDF, Excel) — fonction unique.
+ * Une ligne vaut null quand elle n'est pas affichée. L'Excel hebdomadaire ajoute le téléphone
+ * du contact (withContactPhone), conformément au modèle validé.
+ */
+export function getHeaderLines(
+  p: HeaderProjectInfo,
+  options: { withContactPhone?: boolean } = {},
+): { conducteur: string | null; poseur: string | null } {
+  if (p.supplyOnly) return { conducteur: getProjectInfoDisplayCDT(p), poseur: SUPPLY_ONLY_LABEL };
+  const phone = options.withContactPhone && p.contactPhone ? ` – ${p.contactPhone}` : '';
+  return {
+    conducteur: p.conductor ? `${p.conductor}${phone}` : null,
+    poseur: p.subcontractor || null,
+  };
 }

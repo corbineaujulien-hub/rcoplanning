@@ -1,3 +1,4 @@
+import { SUPPLY_ONLY_LABEL, UNASSIGNED_CONDUCTOR, UNASSIGNED_POSEUR } from '@/utils/supplyOnly';
 import { parseLocalDate, today as getToday } from '@/utils/dates';
 import React, { useState, useMemo } from 'react';
 import { isoWeekMonday } from '@/utils/isoWeek';
@@ -135,7 +136,7 @@ export default function GeneralInfoTab() {
               checked={!!projectInfo.supplyOnly}
               onCheckedChange={(v) => update('supplyOnly', !!v)}
             />
-            <Label htmlFor="supply-only" className="cursor-pointer">Fourniture seule</Label>
+            <Label htmlFor="supply-only" className="cursor-pointer">{SUPPLY_ONLY_LABEL}</Label>
           </div>
           <div className="space-y-2">
             <Label>Conducteur de travaux RECTOR</Label>
@@ -148,7 +149,7 @@ export default function GeneralInfoTab() {
             >
               <SelectTrigger><SelectValue placeholder="Sélectionner un conducteur" /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="__unassigned__">Conducteur de travaux à désigner</SelectItem>
+                <SelectItem value="__unassigned__">{UNASSIGNED_CONDUCTOR}</SelectItem>
                 {CONDUCTORS.map(c => (
                   <SelectItem key={c.name} value={`${c.name} – ${c.phone}`}>
                     {c.name} – {c.phone}
@@ -161,7 +162,7 @@ export default function GeneralInfoTab() {
           <div className="space-y-2">
             <Label>Sous-traitant poseur</Label>
             {projectInfo.supplyOnly ? (
-              <Input value="Fourniture seule" disabled />
+              <Input value={SUPPLY_ONLY_LABEL} disabled />
             ) : (
             <Select
               value={projectInfo.subcontractor ? projectInfo.subcontractor : '__unassigned__'}
@@ -169,7 +170,7 @@ export default function GeneralInfoTab() {
             >
               <SelectTrigger><SelectValue placeholder="Sélectionner un sous-traitant" /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="__unassigned__">Poseur à désigner</SelectItem>
+                <SelectItem value="__unassigned__">{UNASSIGNED_POSEUR}</SelectItem>
                 {SUBCONTRACTORS.map(s => (
                   <SelectItem key={s} value={s}>{s}</SelectItem>
                 ))}

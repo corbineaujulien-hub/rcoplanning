@@ -1,3 +1,4 @@
+import { getHeaderLines } from './supplyOnly';
 import { parseLocalDate, formatDateLongFR } from './dates';
 import { buildFileName, chantierFileLabel } from './fileNames';
 import XLSXStyle from 'xlsx-js-style';
@@ -77,10 +78,10 @@ function buildSheet({ trucks, weekNumber, projectInfo, teamLabel, getTruckElemen
   if (projectInfo.siteAddress) leftParts.push(projectInfo.siteAddress);
   if (projectInfo.clientName) leftParts.push(`Client: ${projectInfo.clientName}`);
   const rightParts: string[] = [];
-  if (projectInfo.supplyOnly || projectInfo.conductor) {
-    rightParts.push(`Conducteur: ${projectInfo.supplyOnly ? getProjectInfoDisplayCDT(projectInfo) : projectInfo.conductor}${!projectInfo.supplyOnly && projectInfo.contactPhone ? ' – ' + projectInfo.contactPhone : ''}`);
-  }
-  if (projectInfo.supplyOnly || projectInfo.subcontractor) rightParts.push(`Poseur: ${projectInfo.supplyOnly ? 'Fourniture seule' : projectInfo.subcontractor}`);
+  // Lignes Conducteur / Poseur : règle commune ; l'Excel garde le téléphone du contact (modèle validé)
+  const headerLines = getHeaderLines(projectInfo, { withContactPhone: true });
+  if (headerLines.conducteur) rightParts.push(`Conducteur: ${headerLines.conducteur}`);
+  if (headerLines.poseur) rightParts.push(`Poseur: ${headerLines.poseur}`);
   const headerText = [leftParts.join(' | '), rightParts.join(' | ')].filter(Boolean).join('     ');
   aoa.push([headerText, ...Array(nCols - 1).fill('')]);
   merges.push({ s: { r: 1, c: 0 }, e: { r: 1, c: nCols - 1 } });

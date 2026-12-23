@@ -1,3 +1,6 @@
+import { today as getToday } from '@/utils/dates';
+import { planningPctFromWeights, getProjectStartInfo } from '@/utils/projectMetrics';
+import { UNASSIGNED_CONDUCTOR, UNASSIGNED_POSEUR } from '@/utils/supplyOnly';
 import { formatDateFR, formatDateTimeFR } from '@/utils/dates';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -24,7 +27,7 @@ import {
 } from '@/components/ui/tooltip';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger, DialogClose } from '@/components/ui/dialog';
-import { getDisplayCDT, getDisplayPoseur, getFilterPoseur, SUPPLY_ONLY_LABEL, formatCDTLabel } from '@/utils/supplyOnly';
+import { getDisplayCDT, getDisplayPoseur, SUPPLY_ONLY_LABEL, formatCDTLabel } from '@/utils/supplyOnly';
 import { calculateAdvScore, getScoreColorClass, AdvStatus, AdvCautionCustom } from '@/utils/adv';
 
 interface ProjectRow {
@@ -116,14 +119,14 @@ export default function Home() {
         if (filterConductor === '__unassigned_cdt__') {
           if (p.supply_only) return false;
           const c = formatCDTLabel(p.conductor);
-          if (c && c !== 'Conducteur à désigner') return false;
+          if (c && c !== UNASSIGNED_CONDUCTOR) return false;
         } else if (formatCDTLabel(p.conductor) !== filterConductor) return false;
       }
       if (exclude !== 'subcontractor' && filterSubcontractor !== 'all') {
         if (filterSubcontractor === SUPPLY_ONLY_LABEL) {
           if (!p.supply_only) return false;
         } else if (filterSubcontractor === '__unassigned__') {
-          if (p.subcontractor && p.subcontractor !== 'Poseur à désigner') return false;
+          if (p.subcontractor && p.subcontractor !== UNASSIGNED_POSEUR) return false;
           if (p.supply_only) return false;
         } else if (p.subcontractor !== filterSubcontractor) return false;
       }
@@ -139,7 +142,7 @@ export default function Home() {
     const set = new Set<string>();
     getProjectsExcludingFilter('conductor').forEach(p => {
       const label = formatCDTLabel(p.conductor);
-      if (label && label !== 'Conducteur à désigner') set.add(label);
+      if (label && label !== UNASSIGNED_CONDUCTOR) set.add(label);
     });
     return Array.from(set).sort();
   }, [getProjectsExcludingFilter]);
@@ -191,13 +194,13 @@ export default function Home() {
         let matchesConductor = true;
         if (filterConductor !== 'all') {
           const c = formatCDTLabel(p.conductor);
-        if (filterConductor === '__unassigned_cdt__') matchesConductor = !p.supply_only && (!c || c === 'Conducteur à désigner');
+        if (filterConductor === '__unassigned_cdt__') matchesConductor = !p.supply_only && (!c || c === UNASSIGNED_CONDUCTOR);
           else matchesConductor = c === filterConductor;
         }
         let matchesSubcontractor = true;
         if (filterSubcontractor !== 'all') {
           if (filterSubcontractor === SUPPLY_ONLY_LABEL) matchesSubcontractor = !!p.supply_only;
-          else if (filterSubcontractor === '__unassigned__') matchesSubcontractor = (!p.subcontractor || p.subcontractor === 'Poseur à désigner') && !p.supply_only;
+          else if (filterSubcontractor === '__unassigned__') matchesSubcontractor = (!p.subcontractor || p.subcontractor === UNASSIGNED_POSEUR) && !p.supply_only;
           else matchesSubcontractor = !p.supply_only && p.subcontractor === filterSubcontractor;
         }
         const matchesBdd = filterBdd === 'all' || (filterBdd === 'complete' ? p.database_complete : !p.database_complete);
@@ -533,7 +536,7 @@ export default function Home() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Tous les conducteurs</SelectItem>
-                  <SelectItem value="__unassigned_cdt__">Conducteur à désigner</SelectItem>
+                  <SelectItem value="__unassigned_cdt__">{UNASSIGNED_CONDUCTOR}</SelectItem>
                   {conductors.map(c => (
                     <SelectItem key={c} value={c}>{c}</SelectItem>
                   ))}
@@ -545,7 +548,7 @@ export default function Home() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Tous les poseurs</SelectItem>
-                  <SelectItem value="__unassigned__">Poseur à désigner</SelectItem>
+                  <SelectItem value="__unassigned__">{UNASSIGNED_POSEUR}</SelectItem>
                   {subcontractors.map(s => (
                     <SelectItem key={s} value={s}>{s}</SelectItem>
                   ))}
@@ -614,11 +617,13 @@ export default function Home() {
                 {filteredProjects.map(project => {
                   const token = getProjectToken(project.id);
                   const firstDate = firstTruckDateMap.get(project.id);
+                  // Règle commune de démarrage ; l'accueil n'affiche une date que s'il y a un camion (« À programmer » sinon)
+                  const start = getProjectStartInfo(firstDate ? [{ date: firstDate }] : [], [], getToday());
                   const totalW = totalWeightMap.get(project.id) || 0;
                   const loadedW = projectLoadedWeight.get(project.id) || 0;
                   const deliveredW = projectDeliveredWeight.get(project.id) || 0;
-                  const planningPct = totalW > 0 ? Math.round((loadedW / totalW) * 100) : 0;
-                  const deliveryPct = totalW > 0 ? Math.round((deliveredW / totalW) * 100) : 0;
+                  const planningPct = planningPctFromWeights(totalW, loadedW);
+                  const deliveryPct = planningPctFromWeights(totalW, deliveredW);
                   const advRow = advByProject.get(project.id);
                   const advCust = cautionsByProject.get(project.id) || [];
                   const advScore = advRow ? calculateAdvScore(advRow as any, advCust) : null;
@@ -647,7 +652,7 @@ export default function Home() {
                             </span>
                             <span className="flex items-center gap-1 whitespace-nowrap">
                               <Calendar className="h-3 w-3" />
-                              {firstDate ? `1er camion : ${formatDateFR(firstDate)}` : 'À programmer'}
+                              {start.source === 'truck' ? `1er camion : ${formatDateFR(start.date)}` : 'À programmer'}
                             </span>
                           </div>
 

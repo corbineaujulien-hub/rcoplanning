@@ -1,3 +1,4 @@
+import { getEffectiveCategory } from '@/utils/transportUtils';
 import { formatDateFR } from '@/utils/dates';
 import { useState } from 'react';
 import { format } from 'date-fns';
@@ -45,7 +46,7 @@ export default function TruckDetailModal({ open, onClose, truck }: TruckDetailMo
   const isDuplicateNumber = editNumber.trim() !== '' && editNumber.trim().toLowerCase() !== liveTruck.number.toLowerCase() && trucks.some(t => t.id !== liveTruck.id && t.number.toLowerCase() === editNumber.trim().toLowerCase());
   const computedCategory = getTransportCategory(elements);
   const forcedCategory = liveTruck.forcedCategory;
-  const category = forcedCategory || computedCategory;
+  const category = getEffectiveCategory(liveTruck, elements);
   const weight = getTruckWeight(elements);
   const maxLen = getTruckMaxLength(elements);
   const factories = getTruckFactories(elements);

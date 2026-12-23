@@ -1,3 +1,4 @@
+import { getHeaderLines } from '@/utils/supplyOnly';
 import { parseLocalDate, formatDateFR, formatDayMonthFR, formatDateLongFR } from '@/utils/dates';
 import { FILE_SUFFIXES, fileSuffix } from '@/utils/fileNames';
 import { useState, useMemo, useCallback } from 'react';
@@ -205,6 +206,7 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
   const combinedSuffix = fileSuffix([factorySuffix, transporterSuffix]);
 
   const hasMultipleTeams = teams.length > 1;
+  const headerLines = getHeaderLines(projectInfo);
   const currentTeamName = useMemo(() => {
     if (!hasMultipleTeams) return '';
     if (teamId === undefined) return 'Multi-équipes';
@@ -330,8 +332,8 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
           {projectInfo.siteName && <p><strong>Chantier :</strong> {projectInfo.siteName} (OTP: {projectInfo.otpNumber})</p>}
           {projectInfo.clientName && <p><strong>Client :</strong> {projectInfo.clientName}</p>}
           {projectInfo.siteAddress && <p><strong>Adresse :</strong> {projectInfo.siteAddress}</p>}
-          {(projectInfo.supplyOnly || projectInfo.conductor) && <p><strong>Conducteur :</strong> {projectInfo.supplyOnly ? getProjectInfoDisplayCDT(projectInfo) : projectInfo.conductor}</p>}
-          {(projectInfo.supplyOnly || projectInfo.subcontractor) && <p><strong>Poseur :</strong> {projectInfo.supplyOnly ? 'Fourniture seule' : projectInfo.subcontractor}</p>}
+          {headerLines.conducteur && <p><strong>Conducteur :</strong> {headerLines.conducteur}</p>}
+          {headerLines.poseur && <p><strong>Poseur :</strong> {headerLines.poseur}</p>}
         </CardContent>
       </Card>
 

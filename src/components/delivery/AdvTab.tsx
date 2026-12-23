@@ -1,3 +1,5 @@
+import { today as getToday } from '@/utils/dates';
+import { getProjectStartDate } from '@/utils/projectMetrics';
 import { parseLocalDate, formatDateTimeFR } from '@/utils/dates';
 import { useMemo, useState } from 'react';
 import { useDelivery } from '@/context/DeliveryContext';
@@ -18,14 +20,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Plus, Trash2, History as HistoryIcon, ClipboardCheck } from 'lucide-react';
 
 export default function AdvTab() {
-  const { projectId, trucks } = useDelivery();
+  const { projectId, trucks, forecastWeeks } = useDelivery();
   const { projectInfo } = useDelivery();
 
-  const startDate = useMemo(() => {
-    if (trucks.length === 0) return null;
-    const dates = trucks.map(t => t.date).filter(Boolean).sort();
-    return dates[0] ? parseLocalDate(dates[0]) : null;
-  }, [trucks]);
+  // Date de démarrage : règle commune (1er camion, sinon 1re semaine prévisionnelle à venir)
+  const startDate = useMemo(() => getProjectStartDate(trucks, forecastWeeks, getToday()), [trucks, forecastWeeks]);
 
   const supplyOnly = !!projectInfo.supplyOnly;
   const {

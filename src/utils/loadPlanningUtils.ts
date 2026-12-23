@@ -1,6 +1,6 @@
 import { parseLocalDate } from './dates';
-import { TransportCategory, TRANSPORT_CATEGORIES, getForecastType } from '@/types/delivery';
-import { calculatePlanningProgress } from './progressUtils';
+import { TransportCategory, TRANSPORT_CATEGORIES } from '@/types/delivery';
+import { UNASSIGNED_POSEUR } from './supplyOnly';
 import { getISOWeekAndYear } from './isoWeek';
 
 export interface ISOWeek {
@@ -65,7 +65,7 @@ const POSEUR_PALETTE = [
   'hsl(120 50% 40%)', 'hsl(290 65% 55%)', 'hsl(15 75% 50%)', 'hsl(220 60% 35%)',
 ];
 
-export const UNASSIGNED_POSEUR = 'Poseur à désigner';
+export { UNASSIGNED_POSEUR };
 export const UNASSIGNED_COLOR = 'hsl(220 9% 64%)';
 
 // Explicit color overrides to ensure high visual contrast between similar poseurs.
@@ -103,35 +103,4 @@ export interface CellData {
   isReal: boolean; // true = at least 1 real truck this week, false = forecast only
   hasForecast: boolean;
   hasReal: boolean;
-}
-
-/** Un camion correspond au filtre produit si au moins un de ses produits est d'un type sélectionné (filtre vide = tout). */
-export function truckMatchesProductFilter(
-  productTypes: (string | null | undefined)[],
-  filterProduct: Set<string>,
-): boolean {
-  if (filterProduct.size === 0) return true;
-  return productTypes.some(pt => {
-    if (pt == null) return false;
-    const ft = getForecastType(pt);
-    return ft != null && filterProduct.has(ft);
-  });
-}
-
-/**
- * % de planification d'un chantier. À calculer sur TOUS les camions du chantier,
- * jamais sur les camions restreints par un filtre d'affichage (produit, usine…).
- * « 100 % + BDD complète » = chantier entièrement planifié, sans prévisionnel.
- */
-export function computePlanningStatus(
-  elements: { id: string; weight: number | null }[],
-  allProjectTrucks: { element_ids: string[] | null }[],
-  databaseComplete: boolean,
-): { planningPct: number; isFullyComplete: boolean; totalWeight: number; loadedWeight: number } {
-  const { pct, totalWeight, loadedWeight } = calculatePlanningProgress(
-    elements.map(e => ({ id: e.id, weight: Number(e.weight) || 0 })),
-    allProjectTrucks.map(t => ({ elementIds: t.element_ids || [] })),
-  );
-  const planningPct = Math.round(pct);
-  return { planningPct, isFullyComplete: databaseComplete && planningPct === 100, totalWeight, loadedWeight };
 }

@@ -1,3 +1,4 @@
+import { getHeaderLines } from '@/utils/supplyOnly';
 import { parseLocalDate } from '@/utils/dates';
 import { useMemo, useState } from 'react';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
@@ -17,7 +18,7 @@ import { Truck as TruckIcon, ClipboardList, Database, Calendar, FileSpreadsheet,
 import { format } from 'date-fns';
 import { exportAllWeeksPdf } from '@/utils/pdfExportUtils';
 import ExportWeeksModal from '@/components/delivery/ExportWeeksModal';
-import { calculatePlanningProgress } from '@/utils/progressUtils';
+import { getPlanningProgress } from '@/utils/projectMetrics';
 import { exportWeeklyExcelStyled } from '@/utils/weeklyExcelExport';
 import { getProjectInfoDisplayCDT } from '@/utils/supplyOnly';
 
@@ -90,9 +91,9 @@ export default function DeliveryApp() {
     });
   };
 
-  const progress = useMemo(() => calculatePlanningProgress(elements, trucks), [elements, trucks]);
+  const progress = useMemo(() => getPlanningProgress(elements, trucks), [elements, trucks]);
   const totalSiteWeight = progress.totalWeight;
-  const planningPct = Math.round(progress.pct);
+  const planningPct = progress.planningPct;
 
   const handleExportSelectedWeeksPdf = async ({ selectedWeeks, filteredTrucks, filenameSuffix, teamLabel }: { selectedWeeks: { weekNumber: number; year: number }[]; filteredTrucks: typeof trucks; filenameSuffix: string; teamLabel?: string }) => {
     await exportAllWeeksPdf(selectedWeeks, filteredTrucks, getTruckElements, projectInfo, totalSiteWeight, trucks, elements, filenameSuffix, teamLabel, teams);
@@ -116,7 +117,7 @@ export default function DeliveryApp() {
                   </div>
                </div>
              )}
-             {projectInfo.supplyOnly && <p className="text-xs text-primary-foreground/70">Conducteur : {getProjectInfoDisplayCDT(projectInfo)} · Poseur : Fourniture seule</p>}
+             {projectInfo.supplyOnly && <p className="text-xs text-primary-foreground/70">Conducteur : {getHeaderLines(projectInfo).conducteur} · Poseur : {getHeaderLines(projectInfo).poseur}</p>}
            </div>
           <ActiveUsersNotification projectId={projectId} />
           <Button variant="ghost" size="sm" className="text-primary-foreground/70 hover:text-primary-foreground" onClick={() => navigate('/')}>

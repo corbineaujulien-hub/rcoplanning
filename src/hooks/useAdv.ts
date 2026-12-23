@@ -1,3 +1,4 @@
+import { replaceRelances } from '@/utils/advRelances';
 import { toLocalISODate } from '@/utils/dates';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -88,29 +89,7 @@ export function useAdv(projectId: string, supplyOnly: boolean, startDate: Date |
     sourceId: string | null,
     label: string
   ) => {
-    // Mark all open relances for this démarche+source as Traitée
-    const filter = sb.from('adv_relances').update({ statut: 'Traitée' })
-      .eq('project_id', projectId)
-      .eq('demarche', demarche)
-      .neq('statut', 'Traitée');
-    if (sourceId) await filter.eq('source_id', sourceId);
-    else await filter.is('source_id', null);
-
-    // Create new ones
-    const rules = findRelanceRules(demarche, newStatus);
-    const now = new Date();
-    for (const rule of rules) {
-      const ech = rule.computeEcheance(now, startDate);
-      if (!ech) continue;
-      await sb.from('adv_relances').insert({
-        project_id: projectId,
-        demarche,
-        source_id: sourceId,
-        type: `${label} — ${rule.label}`,
-        echeance: toLocalISODate(ech),
-        statut: 'En attente',
-      });
-    }
+    await replaceRelances({ projectId, demarche, sourceId, label, newStatus, startDate });
   }, [projectId, startDate]);
 
   const updateDemarche = useCallback(async (key: AdvDemarcheKey, value: string) => {

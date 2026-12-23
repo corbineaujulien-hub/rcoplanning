@@ -5,7 +5,9 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: vi.fn() } }
 
 import { getFrenchHolidays, isHoliday } from '@/utils/frenchHolidays';
 import { getISOWeekAndYear, isoWeekMonday } from '@/utils/isoWeek';
-import { getWeekKeyForDate, computePlanningStatus, truckMatchesProductFilter } from '@/utils/loadPlanningUtils';
+import { getWeekKeyForDate } from '@/utils/loadPlanningUtils';
+import { computePlanningStatus } from '@/utils/projectMetrics';
+import { truckMatchesProductFilter } from '@/utils/forecast';
 import { getTruckCategoryLabel } from '@/utils/transportUtils';
 import { buildDatabaseWorkbook } from '@/utils/projectArchive';
 import { excelDateSerial } from '@/utils/dates';
@@ -103,13 +105,13 @@ describe('% de planification avec un filtre produit actif', () => {
     { id: 'p1', weight: 10, product_type: 'Poutre BP IC' },
     { id: 'p2', weight: 10, product_type: 'Panneau BA' },
   ];
-  const trucks = [{ element_ids: ['p1'] }, { element_ids: ['p2'] }];
+  const trucks = [{ elementIds: ['p1'] }, { elementIds: ['p2'] }];
   const filter = new Set(['Panneaux BA']);
-  const types = (t: { element_ids: string[] }) => t.element_ids.map(id => elements.find(e => e.id === id)?.product_type);
+  const types = (t: { elementIds: string[] }) => t.elementIds.map(id => elements.find(e => e.id === id)?.product_type);
 
   it('le filtre produit ne retient que les camions du type choisi', () => {
     const filtered = trucks.filter(t => truckMatchesProductFilter(types(t), filter));
-    expect(filtered).toEqual([{ element_ids: ['p2'] }]);
+    expect(filtered).toEqual([{ elementIds: ['p2'] }]);
     expect(trucks.filter(t => truckMatchesProductFilter(types(t), new Set()))).toHaveLength(2);
   });
 

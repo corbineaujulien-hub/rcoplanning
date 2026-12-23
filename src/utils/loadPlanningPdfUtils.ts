@@ -1,3 +1,4 @@
+import { SUPPLY_ONLY_LABEL } from './supplyOnly';
 import { formatDateFR } from './dates';
 import { buildFileName } from './fileNames';
 import jsPDF from 'jspdf';
@@ -168,7 +169,7 @@ export async function exportLoadPlanningPdf(args: ExportArgs) {
     const [r, g, b] = hexToRgb('#1e3a5f');
     doc.setFillColor(r, g, b);
     doc.rect(lx, y - 2, 2.5, 2.5, 'F');
-    doc.text('Fourniture seule', lx + 3.5, y);
+    doc.text(SUPPLY_ONLY_LABEL, lx + 3.5, y);
   }
 
   doc.save(buildFileName({ type: 'planning_charge', periode: [periodStart, periodEnd], suffixes: [args.productSuffix], extension: 'pdf' }));

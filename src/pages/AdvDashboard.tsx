@@ -1,3 +1,7 @@
+import { getProjectStartDate } from '@/utils/projectMetrics';
+import { getDisplayPoseur } from '@/utils/supplyOnly';
+import { AdvAlertLevel } from '@/utils/adv';
+import { getAdvAlertLevel, hasProjectStarted, DEMARCHE_OPTIONS, CAUTION_STATUSES } from '@/utils/adv';
 import { parseLocalDate, toLocalISODate, formatDateFR, writeExcelDateCell, today as getToday } from '@/utils/dates';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -58,22 +62,9 @@ interface TruckLite { project_id: string; date: string }
 interface ForecastWeekLite { project_id: string; year: number; week_number: number }
 interface AccessLink { project_id: string; token: string }
 
-type Badge = 'Critique' | 'Important' | 'À compléter' | 'Conforme';
-
-// Jours ouvrés standard (hors week-ends et jours fériés) : volontairement indépendants des options
-// samedis / dimanches des chantiers.
-function badgeOf(score: number, startDate: Date | null): Badge {
-  if (score >= 99) return 'Conforme';
-  if (!startDate) return 'À compléter';
-  const today = getToday();
-  const sd = new Date(startDate); sd.setHours(0, 0, 0, 0);
-  // Chantier déjà démarré avec dossier incomplet → Critique
-  if (sd.getTime() <= today.getTime()) return 'Critique';
-  const workingDays = countWorkingDays(today, sd);
-  if (workingDays <= 5) return 'Critique';
-  if (workingDays <= 10) return 'Important';
-  return 'À compléter';
-}
+type Badge = AdvAlertLevel;
+// Niveau d'alerte : règle commune (src/utils/adv.ts)
+const badgeOf = (score: number, startDate: Date | null): Badge => getAdvAlertLevel(score, startDate);
 
 function badgeColor(b: Badge): string {
   if (b === 'Critique') return 'bg-red-100 text-red-700 border-red-300';
@@ -124,16 +115,7 @@ export default function AdvDashboard() {
     dast: 'DAST',
     caution_supplementaire: 'Caution supplémentaire',
   };
-  const demarcheStatusOptions: Record<string, string[]> = {
-    compte_client: ['À ouvrir', 'Demande effectuée', 'Ouvert'],
-    garantie_sfac: ['À demander', 'Demandée', 'Accord obtenu', 'Refusée'],
-    contrat_client: ['Non reçu', 'Envoyé', 'Signé'],
-    caution_rg: ['Non nécessaire', 'À demander', 'Demandée', 'Obtenue', 'Levée'],
-    contrat_st: ['Non nécessaire', 'En attente devis poseur', 'Contrat envoyé', 'Contrat signé'],
-    garantie_paiement_st: ['Non nécessaire', 'À demander', 'Demandée', 'Obtenue', 'Levée'],
-    dast: ['Non nécessaire', 'À préparer', 'Envoyée', 'Acceptée', 'Refusée'],
-    caution_supplementaire: ['Non nécessaire', 'À demander', 'Demandée', 'Obtenue', 'Levée'],
-  };
+  const demarcheStatusOptions: Record<string, string[]> = { ...DEMARCHE_OPTIONS, caution_supplementaire: CAUTION_STATUSES };
 
   useEffect(() => {
     let cancelled = false;
@@ -179,25 +161,24 @@ export default function AdvDashboard() {
     return m;
   }, [cautions]);
 
+  // Date de démarrage : règle commune getProjectStartDate (1er camion, sinon 1re semaine prévisionnelle à venir)
   const startDateByProject = useMemo(() => {
-    const m = new Map<string, Date>();
-    const truckMin = new Map<string, string>();
+    const today = getToday();
+    const trucksByProject = new Map<string, TruckLite[]>();
     trucks.forEach(t => {
-      if (!t.date) return;
-      const cur = truckMin.get(t.project_id);
-      if (!cur || t.date < cur) truckMin.set(t.project_id, t.date);
+      if (!trucksByProject.has(t.project_id)) trucksByProject.set(t.project_id, []);
+      trucksByProject.get(t.project_id)!.push(t);
     });
-    truckMin.forEach((d, pid) => {
-      m.set(pid, parseLocalDate(d));
-    });
-    // fallback: forecast
-    const fcMin = new Map<string, Date>();
+    const weeksByProject = new Map<string, { year: number; weekNumber: number }[]>();
     forecastWeeks.forEach(f => {
-      const d = isoWeekMonday(f.year, f.week_number);
-      const cur = fcMin.get(f.project_id);
-      if (!cur || d < cur) fcMin.set(f.project_id, d);
+      if (!weeksByProject.has(f.project_id)) weeksByProject.set(f.project_id, []);
+      weeksByProject.get(f.project_id)!.push({ year: f.year, weekNumber: f.week_number });
     });
-    fcMin.forEach((d, pid) => { if (!m.has(pid)) m.set(pid, firstWorkingDayFrom(d)); });
+    const m = new Map<string, Date>();
+    new Set([...trucksByProject.keys(), ...weeksByProject.keys()]).forEach(pid => {
+      const d = getProjectStartDate(trucksByProject.get(pid) || [], weeksByProject.get(pid) || [], today);
+      if (d) m.set(pid, d);
+    });
     return m;
   }, [trucks, forecastWeeks]);
 
@@ -215,7 +196,7 @@ export default function AdvDashboard() {
       const startDate = startDateByProject.get(p.id) || null;
       const badge = badgeOf(score, startDate);
       const cdt = getDisplayCDT(p);
-      const poseur = p.supply_only ? 'Fourniture seule' : (p.subcontractor || 'Poseur à désigner');
+      const poseur = getDisplayPoseur(p);
       const cda = (p.business_manager || '').trim();
       return { project: p, adv, cautions: cs, score, startDate, badge, cdt, poseur, cda };
     });
@@ -402,7 +383,7 @@ export default function AdvDashboard() {
                     if (r.startDate) {
                       const today = getToday();
                       const sd = new Date(r.startDate); sd.setHours(0, 0, 0, 0);
-                      if (sd.getTime() <= today.getTime()) {
+                      if (hasProjectStarted(sd, today)) {
                         label = `Démarré le ${formatDateFR(sd)}`;
                       } else {
                         const days = countWorkingDays(today, sd);

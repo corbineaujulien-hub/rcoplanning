@@ -1,3 +1,7 @@
+import { UNASSIGNED_CONDUCTOR } from '@/utils/supplyOnly';
+import { extractDepartement } from '@/utils/departement';
+import { getProjectStartDate } from '@/utils/projectMetrics';
+import { computeForecast, UNASSIGNED_USINE, ForecastWeekCell, ForecastElement, ForecastTruck } from '@/utils/forecast';
 import { parseLocalDate, toLocalISODate, formatDayMonthFR, formatMonthFR, today as getToday } from '@/utils/dates';
 import { FILE_SUFFIXES, fileSuffix } from '@/utils/fileNames';
 import React, { useEffect, useMemo, useState, useCallback, useRef, Fragment } from 'react';
@@ -21,7 +25,7 @@ import {
 } from '@/types/delivery';
 import {
   getWeeksBetween, getWeekKeyForDate, getPoseurColor, UNASSIGNED_POSEUR,
-  ISOWeek, computePlanningStatus, truckMatchesProductFilter,
+  ISOWeek,
 } from '@/utils/loadPlanningUtils';
 import { isoWeekMonday } from '@/utils/isoWeek';
 import { SUPPLY_ONLY_LABEL, SUPPLY_ONLY_COLOR, getDisplayCDT, getDisplayPoseur, getFilterCDT, UNASSIGNED_CDE, getDesignManagerFilterKey, matchesDesignManagerFilter, retainAvailableDesignManagers } from '@/utils/supplyOnly';
@@ -31,9 +35,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounce } from '@/hooks/useDebounce';
 
 
-const UNASSIGNED_CDT = 'CDT à désigner';
+const UNASSIGNED_CDT = UNASSIGNED_CONDUCTOR;
 const UNASSIGNED_CDA = 'CDA à désigner';
-const UNASSIGNED_USINE = 'Usine non précisée';
 
 interface ProjectRow {
   id: string;
@@ -69,19 +72,6 @@ interface ElementRow {
   factory: string;
 }
 
-const EXTENDED = ['Poteau BA', 'Potelet BA'];
-function computeCategory(els: ElementRow[]): TransportCategory {
-  if (!els.length) return 'standard';
-  const w = els.reduce((s, e) => s + (e.weight || 0), 0);
-  const l = Math.max(...els.map(e => e.length || 0));
-  const ext = els.some(e => EXTENDED.includes(e.product_type));
-  const stdMax = ext ? 14.5 : 13.5;
-  if (l <= stdMax && w <= 28) return 'standard';
-  if (l <= 16.5 && w <= 28) return 'cat1';
-  if (l <= 21.5 && w <= 42) return 'cat2';
-  return 'cat3';
-}
-
 async function fetchAllPaginated<T = any>(table: string, columns: string): Promise<T[]> {
   const PAGE = 1000;
   let all: T[] = [];
@@ -101,13 +91,7 @@ async function fetchAllPaginated<T = any>(table: string, columns: string): Promi
 
 type DataSource = 'real' | 'forecast' | 'mixed';
 
-interface WeekCell {
-  count: number; // truck count (real or forecast share)
-  teams: number; // distinct teams for the week (real) — 1 if forecast-only
-  source: DataSource | 'none';
-  byUsineCat: Record<string, Record<TransportCategory, number>>;
-  teamsByUsine?: Record<string, string[]>; // real source: team_ids per usine for usine-filter recompute
-}
+type WeekCell = ForecastWeekCell;
 
 interface ProjectComputed {
   project: ProjectRow;
@@ -168,10 +152,6 @@ function buildMonthGroups(weeks: ISOWeek[]): MonthGroup[] {
 
 function computeMonthShortLabels(groups: MonthGroup[]): string[] {
   return groups.map(g => g.label);
-}
-
-function stripPhone(s: string): string {
-  return (s || '').split(' – ')[0].split(' - ')[0].trim();
 }
 
 function sortWithSentinelLast<T>(arr: T[], keyFn: (x: T) => string, sentinels: string[]): T[] {
@@ -348,7 +328,7 @@ export default function LoadPlanning() {
         isForecast: false,
         isSupplyOnly,
         conductorFilterKey: getFilterCDT({ ...(p as any), supply_only: false }),
-        poseurFilterKey: isSupplyOnly ? SUPPLY_ONLY_LABEL : (p.subcontractor || UNASSIGNED_POSEUR),
+        poseurFilterKey: getDisplayPoseur(p),
         cdaFilterKey: (p.business_manager || '').trim() || UNASSIGNED_CDA,
       };
       map.set(p.id, meta);
@@ -404,172 +384,35 @@ export default function LoadPlanning() {
   }, [weeks.length]);
 
   const computedProjects: ProjectComputed[] = useMemo(() => {
+    // Prévisionnel : fonction pure commune (src/utils/forecast.ts)
+    const push = <T,>(map: Map<string, T[]>, key: string, value: T) => {
+      const list = map.get(key);
+      if (list) list.push(value); else map.set(key, [value]);
+    };
+    const elementsByProject = new Map<string, ForecastElement[]>();
+    elements.forEach(e => push(elementsByProject, e.project_id, { id: e.id, weight: e.weight, length: e.length, productType: e.product_type, factory: e.factory }));
+    const trucksByProject = new Map<string, ForecastTruck[]>();
+    trucks.forEach(t => push(trucksByProject, t.project_id, { date: t.date, elementIds: t.element_ids, forcedCategory: t.forced_category, teamId: t.team_id }));
+    const weeksByProject = new Map<string, ForecastWeek[]>();
+    forecastWeeks.forEach(w => push(weeksByProject, w.projectId, w));
+
     return projects.map(project => {
-      const allProjTrucks = trucks.filter(t => t.project_id === project.id && t.date);
-      const projWeeks = forecastWeeks.filter(s => s.projectId === project.id);
-      const allProjTransports = project.forecasted_transports || [];
-
-      // Product filter ---------------------------------------------------
-      const productFilterActive = filterProduct.size > 0;
-      const truckMatchesProduct = (t: TruckRow) =>
-        truckMatchesProductFilter((t.element_ids || []).map(id => elementsById.get(id)?.product_type), filterProduct);
-      const projTrucks = allProjTrucks.filter(truckMatchesProduct);
-      const projTransports = allProjTransports.filter(ft =>
-        !productFilterActive || !ft.productType || filterProduct.has(ft.productType)
+      const result = computeForecast(
+        { databaseComplete: project.database_complete === true, elements: elementsByProject.get(project.id) || [] },
+        trucksByProject.get(project.id) || [],
+        weeksByProject.get(project.id) || [],
+        project.forecasted_transports || [],
+        today, filterProduct, { visibleWeeks: weeks },
       );
-
-      const projElements = elements.filter(e => e.project_id === project.id);
-      // % de planification : sur TOUS les camions du chantier, indépendamment du filtre produit.
-      const { planningPct, isFullyComplete, totalWeight, loadedWeight } = computePlanningStatus(projElements, allProjTrucks, project.database_complete === true);
-
-      const realByWeek = new Map<string, Record<string, Record<TransportCategory, number>>>();
-      const teamsByWeek = new Map<string, Set<string>>();
-      const teamsByUsineWeek = new Map<string, Map<string, Set<string>>>();
-      const usinesSet = new Set<string>();
-      projTrucks.forEach(t => {
-        const wk = getWeekKeyForDate(t.date);
-        const els = (t.element_ids || []).map(id => elementsById.get(id)).filter(Boolean) as ElementRow[];
-        const cat: TransportCategory = t.forced_category || computeCategory(els);
-        const factories = Array.from(new Set(els.map(e => e.factory).filter(Boolean)));
-        const factoryList = factories.length > 0 ? factories : [UNASSIGNED_USINE];
-        factoryList.forEach(f => usinesSet.add(f));
-        if (!realByWeek.has(wk)) realByWeek.set(wk, {});
-        const w = realByWeek.get(wk)!;
-        const f = factoryList[0];
-        if (!w[f]) w[f] = { standard: 0, cat1: 0, cat2: 0, cat3: 0 };
-        w[f][cat] += 1;
-        if (!teamsByWeek.has(wk)) teamsByWeek.set(wk, new Set());
-        teamsByWeek.get(wk)!.add(t.team_id || '__notrack__');
-        if (!teamsByUsineWeek.has(wk)) teamsByUsineWeek.set(wk, new Map());
-        const mu = teamsByUsineWeek.get(wk)!;
-        if (!mu.has(f)) mu.set(f, new Set());
-        mu.get(f)!.add(t.team_id || '__notrack__');
-      });
-
-      // Forecast: distribute total project transports evenly across DISTINCT selected weeks within visible range.
-      // Cas 0 (prioritaire) — Planification 100% ET BDD complète : ignorer totalement le prévisionnel.
-      const visibleForecastWeekKeys = new Set<string>();
-      if (!isFullyComplete) {
-        projWeeks.forEach(fw => {
-          const w = weeks.find(x => x.year === fw.year && x.week === fw.weekNumber);
-          // Règle : ne jamais afficher de prévisionnel sur une semaine passée
-          // (lundi strictement antérieur à aujourd'hui). La semaine courante reste autorisée.
-          if (w && w.start.getTime() >= currentWeekStart.getTime()) visibleForecastWeekKeys.add(w.key);
-        });
-      }
-      const visibleForecastWeeks = Array.from(visibleForecastWeekKeys)
-        .map(k => weeks.find(w => w.key === k))
-        .filter(Boolean) as ISOWeek[];
-      const forecastByWeek = new Map<string, Record<string, Record<TransportCategory, number>>>();
-      if (!isFullyComplete && visibleForecastWeeks.length > 0) {
-        // Divide by the number of forecast weeks that DO NOT contain any real truck
-        // (forecast-only weeks) AND that are not in the past. Already-planned trucks are
-        // deducted from the total forecast so we only spread the remainder over the
-        // remaining (future or current) forecast weeks.
-        const forecastOnlyProjWeeks = projWeeks.filter(fw => {
-          const w = weeks.find(x => x.year === fw.year && x.week === fw.weekNumber);
-          // Week not yet in the visible range: use the project's real-truck map (covers all weeks)
-          const wk = w ? w.key : `${fw.year}-W${String(fw.weekNumber).padStart(2, '0')}`;
-          if (realByWeek.has(wk)) return false;
-          // Exclude past weeks from denominator so future weeks distribute the full remainder
-          if (w && w.start.getTime() < currentWeekStart.getTime()) return false;
-          if (!w && isoWeekMonday(fw.year, fw.weekNumber).getTime() < currentWeekStart.getTime()) return false;
-          return true;
-        });
-        const n = forecastOnlyProjWeeks.length;
-        const validTransports = projTransports.filter(t => t.usine && t.usine.trim());
-        // Aggregate per-usine totals across ALL rows (a usine may appear on multiple
-        // rows with different product types — sum them, do NOT overwrite).
-        const totalsByUsine: Record<string, { standard: number; cat1: number; cat2: number; cat3: number }> = {};
-        validTransports.forEach(t => {
-          if (!totalsByUsine[t.usine]) totalsByUsine[t.usine] = { standard: 0, cat1: 0, cat2: 0, cat3: 0 };
-          totalsByUsine[t.usine].standard += t.standard || 0;
-          totalsByUsine[t.usine].cat1 += t.cat1 || 0;
-          totalsByUsine[t.usine].cat2 += t.cat2 || 0;
-          totalsByUsine[t.usine].cat3 += t.cat3 || 0;
-        });
-        // Per-usine already planned (real) trucks
-        const plannedByUsine: Record<string, number> = {};
-        projTrucks.forEach(t => {
-          const els = (t.element_ids || []).map(id => elementsById.get(id)).filter(Boolean) as ElementRow[];
-          const factories = Array.from(new Set(els.map(e => e.factory).filter(Boolean)));
-          const f = factories[0] || UNASSIGNED_USINE;
-          plannedByUsine[f] = (plannedByUsine[f] || 0) + 1;
-        });
-        const remainingByUsine: Record<string, { total: number; standard: number; cat1: number; cat2: number; cat3: number }> = {};
-        Object.entries(totalsByUsine).forEach(([usine, t]) => {
-          const total = t.standard + t.cat1 + t.cat2 + t.cat3;
-          const planned = plannedByUsine[usine] || 0;
-          const remaining = Math.max(0, total - planned);
-          const ratio = total > 0 ? remaining / total : 0;
-          remainingByUsine[usine] = {
-            total: remaining,
-            standard: t.standard * ratio,
-            cat1: t.cat1 * ratio,
-            cat2: t.cat2 * ratio,
-            cat3: t.cat3 * ratio,
-          };
-        });
-        const totalRemaining = Object.values(remainingByUsine).reduce((s, r) => s + r.total, 0);
-        visibleForecastWeeks.forEach(w => {
-          // Skip forecast distribution on weeks that already have real trucks
-          if (realByWeek.has(w.key)) return;
-          const wk: Record<string, Record<TransportCategory, number>> = {};
-          if (totalRemaining > 0 && n > 0) {
-            Object.entries(remainingByUsine).forEach(([usine, r]) => {
-              usinesSet.add(usine);
-              if (!r) return;
-              wk[usine] = {
-                standard: r.standard / n,
-                cat1: r.cat1 / n,
-                cat2: r.cat2 / n,
-                cat3: r.cat3 / n,
-              };
-            });
-          } else {
-            // Week selected but nothing left to forecast — placeholder so CDT/Poseur teams still counted
-            wk[UNASSIGNED_USINE] = { standard: 0, cat1: 0, cat2: 0, cat3: 0 };
-          }
-          forecastByWeek.set(w.key, wk);
-        });
-      }
-
-      const weekCells: Record<string, WeekCell> = {};
-      weeks.forEach(w => {
-        const real = realByWeek.get(w.key);
-        const fc = forecastByWeek.get(w.key);
-        const hasReal = !!real && Object.keys(real).length > 0;
-        const hasForecast = !!fc && Object.keys(fc).length > 0;
-        const byUsineCat: Record<string, Record<TransportCategory, number>> = {};
-        let count = 0;
-        let teams = 0;
-        let source: DataSource | 'none' = 'none';
-        const teamsByUsine: Record<string, string[]> = {};
-        if (hasReal) {
-          source = 'real';
-          for (const [usine, cats] of Object.entries(real!)) {
-            byUsineCat[usine] = { ...cats };
-            for (const c of Object.values(cats)) count += c;
-          }
-          teams = teamsByWeek.get(w.key)?.size || 1;
-          const mu = teamsByUsineWeek.get(w.key);
-          if (mu) for (const [u, set] of mu.entries()) teamsByUsine[u] = Array.from(set);
-        } else if (hasForecast) {
-          source = 'forecast';
-          for (const [usine, cats] of Object.entries(fc!)) {
-            byUsineCat[usine] = { ...cats };
-            for (const c of Object.values(cats)) count += c;
-          }
-          teams = visibleForecastWeekKeys.has(w.key) ? 1 : 0;
-        }
-        weekCells[w.key] = { count: Math.round(count * 10) / 10, teams, source, byUsineCat, teamsByUsine };
-      });
+      const { planningPct, totalWeight, loadedWeight } = result;
+      const weekCells = result.weeks;
+      const usinesSet = result.usines;
 
       return {
         project,
         poseur: getDisplayPoseur(project),
         conductor: getDisplayCDT(project),
-        poseurFilterKey: project.supply_only ? SUPPLY_ONLY_LABEL : (project.subcontractor || UNASSIGNED_POSEUR),
+        poseurFilterKey: getDisplayPoseur(project),
         conductorFilterKey: getFilterCDT({ ...project, supply_only: false }),
         cdaFilterKey: (project.business_manager || '').trim() || UNASSIGNED_CDA,
         isSupplyOnly: !!project.supply_only,
@@ -657,11 +500,15 @@ export default function LoadPlanning() {
           }
         }
         newWeeks[wk] = {
-          count: Math.round(count * 10) / 10,
+          // Réel : chaque camion compte une fois, même s'il concerne plusieurs usines sélectionnées
+          count: cell.source === 'real'
+            ? cell.realTrucks.filter(t => t.usines.some(u => filterUsine.has(u))).length
+            : Math.round(count * 10) / 10,
           teams,
           source: hasAny ? cell.source : 'none',
           byUsineCat: newByUsineCat,
           teamsByUsine: cell.teamsByUsine,
+          realTrucks: cell.realTrucks,
         };
       }
       return { ...cp, weeks: newWeeks };
@@ -669,38 +516,36 @@ export default function LoadPlanning() {
     [computedProjects, filterFn, filterUsine],
   );
 
-  // Sort Gantt by earliest planned (real) truck, then earliest forecast slot, then no date.
-  const projectFirstDate = useMemo(() => {
-    const real = new Map<string, string>();
+  // Tri du Gantt par date de démarrage (règle commune getProjectStartDate) ; chantiers sans date en dernier.
+  const projectStartDates = useMemo(() => {
+    const trucksByProject = new Map<string, { date: string }[]>();
     trucks.forEach(t => {
-      if (!t.date) return;
-      const cur = real.get(t.project_id);
-      if (!cur || t.date < cur) real.set(t.project_id, t.date);
+      if (!trucksByProject.has(t.project_id)) trucksByProject.set(t.project_id, []);
+      trucksByProject.get(t.project_id)!.push(t);
     });
-    const fc = new Map<string, string>();
-    forecastWeeks.forEach(fw => {
-      const simple = toLocalISODate(isoWeekMonday(fw.year, fw.weekNumber));
-      const cur = fc.get(fw.projectId);
-      if (!cur || simple < cur) fc.set(fw.projectId, simple);
+    const weeksByProject = new Map<string, ForecastWeek[]>();
+    forecastWeeks.forEach(w => {
+      if (!weeksByProject.has(w.projectId)) weeksByProject.set(w.projectId, []);
+      weeksByProject.get(w.projectId)!.push(w);
     });
-    return { real, fc };
-  }, [trucks, forecastWeeks]);
+    const m = new Map<string, string>();
+    projects.forEach(p => {
+      const d = getProjectStartDate(trucksByProject.get(p.id) || [], weeksByProject.get(p.id) || [], today);
+      if (d) m.set(p.id, toLocalISODate(d));
+    });
+    return m;
+  }, [projects, trucks, forecastWeeks, today]);
 
   const sortedGanttProjects = useMemo(() => {
     return [...filteredProjects].sort((a, b) => {
-      const ra = projectFirstDate.real.get(a.project.id);
-      const rb = projectFirstDate.real.get(b.project.id);
-      if (ra && rb) return ra.localeCompare(rb);
-      if (ra) return -1;
-      if (rb) return 1;
-      const fa = projectFirstDate.fc.get(a.project.id);
-      const fb = projectFirstDate.fc.get(b.project.id);
-      if (fa && fb) return fa.localeCompare(fb);
-      if (fa) return -1;
-      if (fb) return 1;
+      const da = projectStartDates.get(a.project.id);
+      const db = projectStartDates.get(b.project.id);
+      if (da && db) return da.localeCompare(db);
+      if (da) return -1;
+      if (db) return 1;
       return 0;
     });
-  }, [filteredProjects, projectFirstDate]);
+  }, [filteredProjects, projectStartDates]);
 
   // Aggregations
   const loadByCdt = useMemo(
@@ -1500,11 +1345,8 @@ function GanttView({
               const projWeeksAll = forecastWeeks.filter(w => w.projectId === cp.project.id);
               const isPopOpen = popoverProjectId === cp.project.id;
               const projectTotal = weeks.reduce((s, w) => s + (cp.weeks[w.key]?.count || 0), 0);
-              const postcodeMatch = (cp.project.site_address || '').match(/\b(\d{5})\b/);
-              const postcode = postcodeMatch?.[1] || '';
-              const department = postcode
-                ? `dépt. ${postcode.startsWith('97') ? postcode.substring(0, 3) : postcode.substring(0, 2)}`
-                : '';
+              const dep = extractDepartement(cp.project.site_address);
+              const department = dep ? `dépt. ${dep}` : '';
               const subLine = [
                 cp.project.client_name || '',
                 department,
@@ -1590,14 +1432,14 @@ function GanttView({
                       >
                         <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="__none__">CDT à désigner</SelectItem>
+                          <SelectItem value="__none__">{UNASSIGNED_CONDUCTOR}</SelectItem>
                           {CONDUCTORS.map(c => (
                             <SelectItem key={c.name} value={`${c.name} – ${c.phone}`}>{c.name}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     ) : (
-                      <span className={cp.isSupplyOnly ? '' : 'cursor-pointer'} title={cp.isSupplyOnly ? 'Fourniture seule' : 'Double-clic pour modifier'}>{cp.conductor}</span>
+                      <span className={cp.isSupplyOnly ? '' : 'cursor-pointer'} title={cp.isSupplyOnly ? SUPPLY_ONLY_LABEL : 'Double-clic pour modifier'}>{cp.conductor}</span>
                     )}
                   </td>
                   <td
@@ -1611,7 +1453,7 @@ function GanttView({
                       >
                         <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="__none__">Poseur à désigner</SelectItem>
+                          <SelectItem value="__none__">{UNASSIGNED_POSEUR}</SelectItem>
                           {SUBCONTRACTORS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                         </SelectContent>
                       </Select>

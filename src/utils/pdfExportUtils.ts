@@ -1,3 +1,4 @@
+import { getHeaderLines } from '@/utils/supplyOnly';
 import { parseLocalDate, formatDateFR, formatDateLongFR } from './dates';
 import { buildFileName, chantierFileLabel } from '@/utils/fileNames';
 import jsPDF from 'jspdf';
@@ -118,13 +119,9 @@ function drawHeader(ctx: PdfContext, projectInfo: ProjectInfo, weekNumber: numbe
   if (projectInfo.clientName) leftParts.push(`Client: ${projectInfo.clientName}`);
 
   const rightParts: string[] = [];
-  if (projectInfo.supplyOnly) {
-    rightParts.push(`Conducteur: ${getProjectInfoDisplayCDT(projectInfo)}`);
-    rightParts.push('Poseur: Fourniture seule');
-  } else {
-    if (projectInfo.conductor) rightParts.push(`Conducteur: ${projectInfo.conductor}`);
-    if (projectInfo.subcontractor) rightParts.push(`Poseur: ${projectInfo.subcontractor}`);
-  }
+  const headerLines = getHeaderLines(projectInfo);
+  if (headerLines.conducteur) rightParts.push(`Conducteur: ${headerLines.conducteur}`);
+  if (headerLines.poseur) rightParts.push(`Poseur: ${headerLines.poseur}`);
 
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(50, 50, 50);

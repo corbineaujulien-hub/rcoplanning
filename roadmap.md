@@ -29,3 +29,12 @@
 - [x] Module fileNames.ts et remplacement des règles de noms de fichiers, sauvegarde automatique incluse.
 - [x] Règle ESLint interdisant new Date('…') et toISOString() pour les dates de jour hors dates.ts.
 - [x] Tests Vitest (fuseau Europe/Paris) et vérification connectée.
+
+# Lot 3 — règles métier
+- [x] Catégorie de transport : fonction unique, seuils lus dans TRANSPORT_CATEGORIES.
+- [x] Indicateurs du chantier : % de planification et date de démarrage communs.
+- [x] Prévisionnel : fonction pure computeForecast (planning de charge et Compo camion).
+- [x] ADV : seuil, niveau d'alerte, statuts et création des relances uniques.
+- [x] Conducteur / poseur : lignes d'en-tête et libellés uniques.
+- [x] Types de produits nettoyés à l'import et département unique (Corse incluse).
+- [x] Tests et comparaison avant / après.

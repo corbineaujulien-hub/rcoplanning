@@ -1,3 +1,5 @@
+import { today as getToday } from '@/utils/dates';
+import { computeForecast } from '@/utils/forecast';
 import { parseLocalDate, toLocalISODate, formatDateFR, formatDayMonthFR, formatDateLongFR, formatMonthFR } from '@/utils/dates';
 import { visibleWeekDays, isNonWorkingDay as isNonWorkingDayRule, addWorkingDays as addWorkingDaysRule } from '@/utils/workingDays';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
@@ -516,25 +518,17 @@ export default function TruckCompositionTab() {
     setShowShiftDialog(false);
   };
 
-  const recapData = useMemo(() => {
-    const allFactories = new Set<string>();
-    const data: Record<string, Record<TransportCategory | 'total', number>> = {};
-
-    trucks.forEach(truck => {
-      const els = getTruckElements(truck.id);
-      const cat = getEffectiveCategory(truck, els);
-      const facs = getTruckFactories(els);
-      if (facs.length === 0) facs.push('—');
-      facs.forEach(f => {
-        allFactories.add(f);
-        if (!data[f]) data[f] = { standard: 0, cat1: 0, cat2: 0, cat3: 0, total: 0 };
-        data[f][cat]++;
-        data[f].total++;
-      });
-    });
-
-    return { factories: [...allFactories].sort(), data };
-  }, [trucks, getTruckElements]);
+  // Récapitulatif prévu / réel : même calcul que le planning de charge (src/utils/forecast.ts)
+  const { forecastWeeks } = useDelivery();
+  const forecastResult = useMemo(() => computeForecast(
+    { databaseComplete: !!projectInfo.databaseComplete, elements },
+    trucks, forecastWeeks, projectInfo.forecastedTransports || [], getToday(), undefined,
+    { unassignedUsine: '—' },
+  ), [projectInfo.databaseComplete, projectInfo.forecastedTransports, elements, trucks, forecastWeeks]);
+  const recapData = useMemo(() => ({
+    factories: Object.keys(forecastResult.recap.realByUsine).sort(),
+    data: forecastResult.recap.realByUsine,
+  }), [forecastResult]);
 
   const renderTruckBadge = (truck: Truck, showTime: boolean = false) => {
     const els = getTruckElements(truck.id);
@@ -1382,49 +1376,10 @@ export default function TruckCompositionTab() {
         const cats: TransportCategory[] = ['standard', 'cat1', 'cat2', 'cat3'];
         const emptyRow = (): Record<TransportCategory, number> => ({ standard: 0, cat1: 0, cat2: 0, cat3: 0 });
 
-        // Forecast aggregated by usine (sum of all lines with same usine)
-        const forecastByUsine = new Map<string, Record<TransportCategory, number>>();
-        forecastList.forEach(t => {
-          if (!t.usine?.trim()) return;
-          const key = t.usine.trim();
-          const acc = forecastByUsine.get(key) || emptyRow();
-          acc.standard += t.standard || 0;
-          acc.cat1 += t.cat1 || 0;
-          acc.cat2 += t.cat2 || 0;
-          acc.cat3 += t.cat3 || 0;
-          forecastByUsine.set(key, acc);
-        });
-
-        // Forecast aggregated by product type
-        const forecastByProduct = new Map<string, Record<TransportCategory, number>>();
-        forecastList.forEach(t => {
-          const pt = t.productType?.trim();
-          if (!pt) return;
-          const acc = forecastByProduct.get(pt) || emptyRow();
-          acc.standard += t.standard || 0;
-          acc.cat1 += t.cat1 || 0;
-          acc.cat2 += t.cat2 || 0;
-          acc.cat3 += t.cat3 || 0;
-          forecastByProduct.set(pt, acc);
-        });
-
-        // Real data aggregated by product type (using PRODUCT_TYPE_MAPPING)
-        const realByProduct: Record<string, Record<TransportCategory | 'total', number>> = {};
-        trucks.forEach(truck => {
-          const els = getTruckElements(truck.id);
-          const cat = getEffectiveCategory(truck, els);
-          const forecastTypes = new Set<string>();
-          els.forEach(el => {
-            const ft = getForecastType(el.productType);
-            if (ft) forecastTypes.add(ft);
-          });
-          if (forecastTypes.size === 0) forecastTypes.add('—');
-          forecastTypes.forEach(ft => {
-            if (!realByProduct[ft]) realByProduct[ft] = { standard: 0, cat1: 0, cat2: 0, cat3: 0, total: 0 };
-            realByProduct[ft][cat]++;
-            realByProduct[ft].total++;
-          });
-        });
+        // Prévu et réel : règle commune (lignes d'une même usine ou d'un même produit additionnées)
+        const forecastByUsine = new Map(Object.entries(forecastResult.recap.forecastByUsine));
+        const forecastByProduct = new Map(Object.entries(forecastResult.recap.forecastByProduct));
+        const realByProduct = forecastResult.recap.realByProduct;
 
         // Build row keys
         let rowKeys: string[];
@@ -1453,12 +1408,8 @@ export default function TruckCompositionTab() {
           leftHeaderLabel = 'Type de produit';
         }
 
-        // Planning %
-        const totalWeight = elements.reduce((s, e) => s + (e.weight || 0), 0);
-        const loadedIds = new Set<string>();
-        trucks.forEach(t => t.elementIds.forEach(id => loadedIds.add(id)));
-        const loadedWeight = elements.filter(e => loadedIds.has(e.id)).reduce((s, e) => s + (e.weight || 0), 0);
-        const planningPct = totalWeight > 0 ? Math.round((loadedWeight / totalWeight) * 100) : 0;
+        // % de planification : règle commune
+        const planningPct = forecastResult.planningPct;
 
         // Generic delta renderer: real = actual, forecast = prévisionnel
         // delta = forecast - real

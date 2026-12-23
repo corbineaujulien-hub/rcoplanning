@@ -1,3 +1,4 @@
+import { extractDepartement } from './departement';
 import { buildFileName } from './fileNames';
 import * as XLSX from 'xlsx';
 import { ISOWeek } from './loadPlanningUtils';
@@ -32,15 +33,6 @@ function buildLoadSheet(
     return [r.key, ...weeks.map(w => fmt(r.perWeek[w.key] || 0)), fmt(total)];
   });
   return [header, ...data];
-}
-
-function extractDepartement(address: string | null | undefined): string {
-  if (!address) return '';
-  const match = address.match(/\b(\d{5})\b/);
-  if (!match) return '';
-  const postalCode = match[1];
-  if (postalCode.startsWith('97')) return postalCode.substring(0, 3);
-  return postalCode.substring(0, 2);
 }
 
 export async function exportLoadPlanningExcel(args: ExportArgs) {

@@ -1,24 +1,33 @@
 import { BeamElement, TransportCategory, TRANSPORT_CATEGORIES, Truck } from '@/types/delivery';
 
-const EXTENDED_LENGTH_TYPES = ['Poteau BA', 'Potelet BA'];
+/** Produits dont la longueur admise en plateau standard est étendue (seule liste). */
+export const EXTENDED_LENGTH_TYPES: readonly string[] = ['Poteau BA', 'Potelet BA'];
+/** Longueur supplémentaire admise en plateau standard pour ces produits (13,5 m → 14,5 m). */
+export const EXTENDED_LENGTH_BONUS = 1;
 
-export function getTransportCategory(elements: BeamElement[]): TransportCategory {
+/** Structure minimale d'un produit pour calculer une catégorie de transport. */
+export interface TransportLoad { weight: number | null; length: number | null; productType: string | null }
+
+/** Catégorie calculée d'un chargement ; les seuils sont lus dans TRANSPORT_CATEGORIES. */
+export function getTransportCategory(elements: TransportLoad[]): TransportCategory {
   if (elements.length === 0) return 'standard';
-
-  const totalWeight = elements.reduce((sum, el) => sum + el.weight, 0);
-  const maxLength = Math.max(...elements.map(el => el.length));
-  const hasExtendedType = elements.some(el => EXTENDED_LENGTH_TYPES.includes(el.productType));
-  const effectiveStandardMax = hasExtendedType ? 14.5 : 13.5;
-
-  if (maxLength <= effectiveStandardMax && totalWeight <= 28) return 'standard';
-  if (maxLength <= 16.5 && totalWeight <= 28) return 'cat1';
-  if (maxLength <= 21.5 && totalWeight <= 42) return 'cat2';
+  const totalWeight = elements.reduce((sum, el) => sum + (Number(el.weight) || 0), 0);
+  const maxLength = Math.max(...elements.map(el => Number(el.length) || 0));
+  const hasExtendedType = elements.some(el => EXTENDED_LENGTH_TYPES.includes(el.productType || ''));
+  const { standard, cat1, cat2 } = TRANSPORT_CATEGORIES;
+  const standardMaxLength = standard.maxLength + (hasExtendedType ? EXTENDED_LENGTH_BONUS : 0);
+  if (maxLength <= standardMaxLength && totalWeight <= standard.maxWeight) return 'standard';
+  if (maxLength <= cat1.maxLength && totalWeight <= cat1.maxWeight) return 'cat1';
+  if (maxLength <= cat2.maxLength && totalWeight <= cat2.maxWeight) return 'cat2';
   return 'cat3';
 }
 
-export function getEffectiveCategory(truck: Truck | null | undefined, elements: BeamElement[]): TransportCategory {
-  if (truck?.forcedCategory) return truck.forcedCategory;
-  return getTransportCategory(elements);
+/** Catégorie d'un camion — fonction unique : la catégorie forcée est prioritaire sur la catégorie calculée. */
+export function getEffectiveCategory(
+  truck: { forcedCategory?: TransportCategory | null } | null | undefined,
+  elements: TransportLoad[],
+): TransportCategory {
+  return truck?.forcedCategory || getTransportCategory(elements);
 }
 
 /** Libellé de la catégorie d'un camion : la catégorie forcée est prioritaire sur la catégorie calculée. */

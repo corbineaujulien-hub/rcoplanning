@@ -1,3 +1,4 @@
+import { replaceRelances } from '@/utils/advRelances';
 import { toLocalISODate } from './dates';
 import { format } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
@@ -52,27 +53,8 @@ export async function updateCautionStatus(change: CautionStatusChange): Promise<
     user_email: userEmail,
   });
 
-  // Relances : clôturer les ouvertes de cette démarche, puis créer les nouvelles
-  const filter = sb.from('adv_relances').update({ statut: 'Traitée' })
-    .eq('project_id', projectId)
-    .eq('demarche', demarche)
-    .neq('statut', 'Traitée');
-  if (sourceId) await filter.eq('source_id', sourceId);
-  else await filter.is('source_id', null);
-
-  const now = new Date();
-  for (const rule of findRelanceRules(demarche, newStatus)) {
-    const ech = rule.computeEcheance(now, startDate);
-    if (!ech) continue;
-    await sb.from('adv_relances').insert({
-      project_id: projectId,
-      demarche,
-      source_id: sourceId,
-      type: `${label} — ${rule.label}`,
-      echeance: toLocalISODate(ech),
-      statut: 'En attente',
-    });
-  }
+  // Relances : fonction unique (clôture des relances ouvertes, puis création des nouvelles)
+  await replaceRelances({ projectId, demarche, sourceId, label, newStatus, startDate });
   const { data: tracking, error: readError } = await sb.from('adv_caution_tracking').select(TRACKING_COLUMNS)
     .eq('project_id', projectId).eq('caution_key', cautionKey).maybeSingle();
   if (readError) throw readError;
