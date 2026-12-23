@@ -1,3 +1,5 @@
+import { parseLocalDate, toLocalISODate, formatDayMonthFR, formatMonthFR, today as getToday } from '@/utils/dates';
+import { FILE_SUFFIXES, fileSuffix } from '@/utils/fileNames';
 import React, { useEffect, useMemo, useState, useCallback, useRef, Fragment } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -137,8 +139,7 @@ const MONTHS_SHORT = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août
 
 function buildMonthGroups(weeks: ISOWeek[]): MonthGroup[] {
   const groups: MonthGroup[] = [];
-  const fmtDay = (d: Date) =>
-    `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const fmtDay = formatDayMonthFR;
   weeks.forEach(w => {
     const counts: Record<string, { y: number; m: number; n: number }> = {};
     for (let i = 0; i < 7; i++) {
@@ -152,9 +153,7 @@ function buildMonthGroups(weeks: ISOWeek[]): MonthGroup[] {
     const split = entries.length > 1;
     entries.sort((a, b) => b.n - a.n);
     const owner = entries[0];
-    const label = new Date(owner.y, owner.m, 1)
-      .toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
-      .replace(/^./, c => c.toUpperCase());
+    const label = formatMonthFR(new Date(owner.y, owner.m, 1), { capitalize: true });
     let g = groups[groups.length - 1];
     if (!g || g.label !== label) {
       g = { label, monthIndex: owner.m, year: owner.y, weeks: [], splitWeekKeys: new Set(), weekRange: {} };
@@ -173,11 +172,6 @@ function computeMonthShortLabels(groups: MonthGroup[]): string[] {
 
 function stripPhone(s: string): string {
   return (s || '').split(' – ')[0].split(' - ')[0].trim();
-}
-
-// Date → "YYYY-MM-DD" en heure locale (toISOString est en UTC et décale d'un jour selon l'heure)
-function toLocalISODate(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function sortWithSentinelLast<T>(arr: T[], keyFn: (x: T) => string, sentinels: string[]): T[] {
@@ -208,7 +202,7 @@ export default function LoadPlanning() {
   const [forecastWeeks, setForecastWeeks] = useState<ForecastWeek[]>([]);
   const [tokens, setTokens] = useState<Record<string, string>>({});
 
-  const today = useMemo(() => { const d = new Date(); d.setHours(0,0,0,0); return d; }, []);
+  const today = useMemo(() => getToday(), []);
   // Start (Monday) of the current ISO week — forecast weeks whose Monday is
   // strictly before this date are considered "past" and hidden. The current
   // week itself stays visible even after Monday.
@@ -319,7 +313,7 @@ export default function LoadPlanning() {
   }, [elements]);
 
   const weeks: ISOWeek[] = useMemo(() => {
-    const s = new Date(debouncedPeriodStart); const e = new Date(debouncedPeriodEnd);
+    const s = parseLocalDate(debouncedPeriodStart); const e = parseLocalDate(debouncedPeriodEnd);
     if (isNaN(s.getTime()) || isNaN(e.getTime())) return [];
     return getWeeksBetween(s, e);
   }, [debouncedPeriodStart, debouncedPeriodEnd]);
@@ -881,17 +875,11 @@ export default function LoadPlanning() {
 
   const productFilenameSuffix = () => {
     if (filterProduct.size === 0) return '';
-    if (filterProduct.size === 1) {
-      const v = Array.from(filterProduct)[0];
-      return '_' + v.replace(/[^A-Za-zÀ-ÿ0-9]/g, '');
-    }
-    return '_MultiProduits';
+    return fileSuffix([filterProduct.size === 1 ? Array.from(filterProduct)[0] : FILE_SUFFIXES.multiProduits]);
   };
 
   const todayWeekKey = useMemo(() => {
-    // Date locale (pas toISOString qui est en UTC et décale d'un jour selon l'heure)
-    const local = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    return getWeekKeyForDate(local);
+    return getWeekKeyForDate(toLocalISODate(today));
   }, [today]);
 
   return (

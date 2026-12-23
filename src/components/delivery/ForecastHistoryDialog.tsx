@@ -1,3 +1,4 @@
+import { formatDateTimeFR } from '@/utils/dates';
 import React, { useState, ReactNode } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -7,16 +8,6 @@ import { useForecastHistory, ForecastSnapshot, ForecastSnapshotWeek } from '@/ho
 
 function weekToOrdinal(w: { year: number; weekNumber: number }): number {
   return w.year * 53 + w.weekNumber;
-}
-
-function formatSnapshotDate(iso: string): string {
-  const d = new Date(iso);
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const yyyy = d.getFullYear();
-  const hh = String(d.getHours()).padStart(2, '0');
-  const min = String(d.getMinutes()).padStart(2, '0');
-  return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
 }
 
 function describeWeeks(weeks: ForecastSnapshotWeek[]): string {
@@ -74,7 +65,7 @@ export function ForecastHistoryList({ history }: { history: ForecastSnapshot[] }
           <div key={snap.id} className="py-3 space-y-1">
             <div className="flex flex-wrap items-center gap-x-2">
               <span className="font-medium tabular-nums whitespace-nowrap">
-                📅 {formatSnapshotDate(snap.snapshotDate)}
+                📅 {formatDateTimeFR(snap.snapshotDate)}
               </span>
               <span className="text-muted-foreground whitespace-nowrap">
                 — {snap.userEmail || 'inconnu'}

@@ -1,3 +1,5 @@
+import { parseLocalDate, formatDateFR, formatDayMonthFR } from '@/utils/dates';
+import { FILE_SUFFIXES, fileSuffix } from '@/utils/fileNames';
 import { useState, useMemo, useEffect } from 'react';
 import { getISOWeekAndYear, isoWeekMonday } from '@/utils/isoWeek';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -6,7 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Separator } from '@/components/ui/separator';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Factory, Truck as TruckIcon, Users } from 'lucide-react';
-import { format, parseISO, startOfISOWeek, endOfISOWeek } from 'date-fns';
+import { format, startOfISOWeek, endOfISOWeek } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import type { Truck, BeamElement, Team } from '@/types/delivery';
 
@@ -33,12 +35,6 @@ interface ExportWeeksModalProps {
 const NO_TRANSPORTER = '__none__';
 const NO_TEAM = '__none__';
 
-const slug = (s: string) =>
-  s.trim()
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9]+/g, '')
-    || 'NA';
-
 export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, trucks, getTruckElements, onExport, title, teams = [] }: ExportWeeksModalProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [factorySet, setFactorySet] = useState<Set<string>>(new Set());
@@ -51,21 +47,21 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
   const availableWeeks = useMemo(() => {
     const weeks = weeklyTabs.filter(w =>
       trucks.some(t => {
-        const d = parseISO(t.date);
+        const d = parseLocalDate(t.date);
         return getISOWeekAndYear(d).week === w.weekNumber && getISOWeekAndYear(d).year === w.year;
       })
     ).map(w => {
       const firstTruck = trucks.find(t => {
-        const d = parseISO(t.date);
+        const d = parseLocalDate(t.date);
         return getISOWeekAndYear(d).week === w.weekNumber && getISOWeekAndYear(d).year === w.year;
       });
-      const refDate = firstTruck ? parseISO(firstTruck.date) : isoWeekMonday(w.year, w.weekNumber);
+      const refDate = firstTruck ? parseLocalDate(firstTruck.date) : isoWeekMonday(w.year, w.weekNumber);
       const weekStart = startOfISOWeek(refDate);
       const weekEnd = endOfISOWeek(refDate);
       return {
         ...w,
         key: `${w.year}-${w.weekNumber}`,
-        label: `Semaine ${w.weekNumber} — du ${format(weekStart, 'dd/MM', { locale: fr })} au ${format(weekEnd, 'dd/MM/yyyy', { locale: fr })}`,
+        label: `Semaine ${w.weekNumber} — du ${formatDayMonthFR(weekStart)} au ${formatDateFR(weekEnd)}`,
       };
     });
     // Sort descending: most recent first
@@ -116,7 +112,7 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
   const weekTrucks = useMemo(() => {
     const availableKeys = new Set(availableWeeks.map(w => w.key));
     return trucks.filter(t => {
-      const d = parseISO(t.date);
+      const d = parseLocalDate(t.date);
       return availableKeys.has(`${getISOWeekAndYear(d).year}-${getISOWeekAndYear(d).week}`);
     });
   }, [trucks, availableWeeks]);
@@ -213,7 +209,7 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
     const selectedKeys = new Set(selectedWeeks.map(w => `${w.year}-${w.weekNumber}`));
     const baseFiltered = decorated
       .filter(d => {
-        const dt = parseISO(d.truck.date);
+        const dt = parseLocalDate(d.truck.date);
         const key = `${getISOWeekAndYear(dt).year}-${getISOWeekAndYear(dt).week}`;
         return selectedKeys.has(key)
           && d.factories.some(f => factorySet.has(f))
@@ -221,21 +217,23 @@ export default function ExportWeeksModal({ open, onOpenChange, weeklyTabs, truck
           && (!showTeamFilter || teamSet.has(d.teamKey));
       });
 
-    let baseSuffix = '';
+    const suffixParts: string[] = [];
     const partialFactory = factorySet.size < allFactories.length;
     if (partialFactory) {
       const arr = Array.from(factorySet);
-      baseSuffix += arr.length === 1 ? `_${slug(arr[0])}` : '_MultiUsines';
+      suffixParts.push(arr.length === 1 ? arr[0] : FILE_SUFFIXES.multiUsines);
     }
     const partialTransporter = transporterSet.size < allTransporters.length;
     if (partialTransporter) {
       const arr = Array.from(transporterSet);
       if (arr.length === 1) {
-        baseSuffix += `_${arr[0] === NO_TRANSPORTER ? 'SansTransporteur' : slug(arr[0])}`;
+        suffixParts.push(arr[0] === NO_TRANSPORTER ? FILE_SUFFIXES.sansTransporteur : arr[0]);
       } else {
-        baseSuffix += '_MultiTransporteurs';
+        suffixParts.push(FILE_SUFFIXES.multiTransporteurs);
       }
     }
+
+    const baseSuffix = fileSuffix(suffixParts);
 
     if (showTeamFilter && exportMode === 'perTeam' && teamSet.size >= 2) {
       // One file per team — sequential downloads.

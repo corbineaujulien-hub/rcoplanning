@@ -26,14 +26,24 @@ const CHILD_TABLES = [
   "adv_caution_tracking",
 ] as const;
 
-function sanitizeName(name: string): string {
-  const nom = (name || "chantier")
-    .trim()
+// Même règle de nettoyage que src/utils/fileNames.ts (cleanFileName) — à garder identique :
+// majuscules, accents convertis (É → E), espaces → « _ », tout autre caractère supprimé (dont « / »).
+function cleanFileName(text: string | null | undefined, fallback = ""): string {
+  const cleaned = (text || "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toUpperCase()
+    .replace(/Œ/g, "OE").replace(/Æ/g, "AE")
+    .trim()
     .replace(/\s+/g, "_")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-  return nom || "CHANTIER";
+    .replace(/[^A-Z0-9_]/g, "")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return cleaned || fallback;
+}
+
+// Date du jour AAAA-MM-JJ en heure de Paris (les sauvegardes gardent ce format pour le tri chronologique).
+function todayInParis(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
 }
 
 function createAdminClient() {
@@ -98,7 +108,7 @@ async function buildGlobalBackup() {
   const used = new Set<string>();
   for (const project of list) {
     const data = await generateReimportJSON(supabase, project);
-    let fileName = `Reimport_${sanitizeName(project.site_name || project.otp_number)}.json`;
+    let fileName = `Reimport_${cleanFileName(project.site_name || project.otp_number, "CHANTIER")}.json`;
     if (used.has(fileName)) {
       let n = 2;
       while (used.has(fileName.replace(/\.json$/, `_${n}.json`))) n++;
@@ -145,7 +155,7 @@ async function runBackup() {
   const supabase = createAdminClient();
   const { zipBuffer, index } = await buildGlobalBackup();
 
-  const fileName = `sauvegarde_RCO_${new Date().toISOString().split("T")[0]}.zip`;
+  const fileName = `sauvegarde_RCO_${todayInParis()}.zip`;
   const { error } = await supabase.storage.from(BUCKET).upload(fileName, zipBuffer, {
     contentType: "application/zip",
     upsert: true,

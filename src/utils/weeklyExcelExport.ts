@@ -1,7 +1,9 @@
+import { parseLocalDate, formatDateLongFR } from './dates';
+import { buildFileName, chantierFileLabel } from './fileNames';
 import XLSXStyle from 'xlsx-js-style';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { getProjectInfoDisplayCDT } from './supplyOnly';
-import { parseISO, format } from 'date-fns';
+import { format } from 'date-fns';
 import { BeamElement, ProjectInfo, Team, Truck, TRANSPORT_CATEGORIES } from '@/types/delivery';
 import {
   getEffectiveCategory,
@@ -27,27 +29,6 @@ const thinBorder = {
   left: { style: 'thin', color: { rgb: THIN_BORDER_COLOR } },
   right: { style: 'thin', color: { rgb: THIN_BORDER_COLOR } },
 };
-
-function formatDayFr(dateStr: string): string {
-  const d = parseISO(dateStr);
-  const s = new Intl.DateTimeFormat('fr-FR', {
-    weekday: 'long',
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-  }).format(d);
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-function sanitizeName(s: string): string {
-  return s
-    .trim()
-    .toUpperCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\s+/g, '_')
-    .replace(/[^A-Z0-9_]/g, '');
-}
 
 function sanitizeSheetName(s: string): string {
   return s.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
@@ -139,7 +120,7 @@ function buildSheet({ trucks, weekNumber, projectInfo, teamLabel, getTruckElemen
     const dayTrucks = byDate.get(date)!.sort((a, b) => a.time.localeCompare(b.time));
 
     // Day row
-    const dayLabel = formatDayFr(date);
+    const dayLabel = formatDateLongFR(date);
     const row = Array(nCols).fill('');
     row[0] = dayLabel;
     row[1] = `${dayTrucks.length} camion${dayTrucks.length > 1 ? 's' : ''}`;
@@ -329,7 +310,7 @@ export function exportWeeklyExcelStyled(args: ExportWeeklyArgs): Blob | void {
   sortedWeeks.forEach(w => {
     const weekTrucks = allowedTrucks
       .filter(t => {
-        const d = parseISO(t.date);
+        const d = parseLocalDate(t.date);
         return getISOWeekAndYear(d).week === w.weekNumber && getISOWeekAndYear(d).year === w.year;
       })
       .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
@@ -378,18 +359,9 @@ export function exportWeeklyExcelStyled(args: ExportWeeklyArgs): Blob | void {
     return new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
 
-  // Filename
-
-  const nomChantier = projectInfo.siteName ? sanitizeName(projectInfo.siteName) : 'CHANTIER';
-  const lastYear = sortedWeeks[sortedWeeks.length - 1]?.year || new Date().getFullYear();
-  const teamSuffix = teamLabelForFilename ? '_' + sanitizeName(teamLabelForFilename) : '';
-
-  let filename: string;
-  if (mode === 'single' && sortedWeeks.length === 1) {
-    filename = `planning_${nomChantier}_S${String(sortedWeeks[0].weekNumber).padStart(2, '0')}_${sortedWeeks[0].year}${filenameSuffix}${teamSuffix}.xlsx`;
-  } else {
-    filename = `planning_${nomChantier}_complet_${lastYear}${filenameSuffix}${teamSuffix}.xlsx`;
-  }
-
-  XLSXStyle.writeFile(wb, filename);
+  // Nom de fichier : même règle que le PDF (src/utils/fileNames.ts)
+  XLSXStyle.writeFile(wb, buildFileName({
+    type: 'planning', chantier: chantierFileLabel(projectInfo), weeks: sortedWeeks,
+    suffixes: [filenameSuffix], equipe: teamLabelForFilename, extension: 'xlsx',
+  }));
 }

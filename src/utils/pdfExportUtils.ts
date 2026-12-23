@@ -1,9 +1,11 @@
+import { parseLocalDate, formatDateFR, formatDateLongFR } from './dates';
+import { buildFileName, chantierFileLabel } from '@/utils/fileNames';
 import jsPDF from 'jspdf';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { getProjectInfoDisplayCDT } from '@/utils/supplyOnly';
 import { BeamElement, TransportCategory, TRANSPORT_CATEGORIES, ProjectInfo } from '@/types/delivery';
 import { getTransportCategory, getTruckWeight, getTruckMaxLength, getTruckFactories, getTruckZones, getFactoryColor, getEffectiveCategory } from '@/utils/transportUtils';
-import { format, parseISO, startOfWeek, endOfWeek } from 'date-fns';
+import { format, startOfWeek, endOfWeek } from 'date-fns';
 import { fr } from 'date-fns/locale';
 
 interface TruckData {
@@ -81,16 +83,6 @@ function groupByType(els: BeamElement[]): Record<string, BeamElement[]> {
   return groups;
 }
 
-function normalizeTeamForFilename(name: string): string {
-  return name
-    .trim()
-    .toUpperCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\s+/g, '_')
-    .replace(/[^A-Z0-9_]/g, '');
-}
-
 function drawHeader(ctx: PdfContext, projectInfo: ProjectInfo, weekNumber: number, weekLabel: string, teamLabel?: string) {
   const { pdf, margin, usableWidth } = ctx;
 
@@ -113,7 +105,7 @@ function drawHeader(ctx: PdfContext, projectInfo: ProjectInfo, weekNumber: numbe
   pdf.setFontSize(7);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 116, 139);
-  const dateStr = `Édité le ${format(new Date(), 'dd/MM/yyyy', { locale: fr })}`;
+  const dateStr = `Édité le ${formatDateFR(new Date())}`;
   pdf.text(dateStr, margin + usableWidth - pdf.getTextWidth(dateStr), ctx.y + 8);
 
   ctx.y += 13;
@@ -158,8 +150,7 @@ function drawDayHeader(ctx: PdfContext, date: string, truckCount: number) {
   pdf.setFontSize(8);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(255, 255, 255);
-  const dayLabel = format(parseISO(date), 'EEEE dd MMMM yyyy', { locale: fr });
-  const capitalDay = dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1);
+  const capitalDay = formatDateLongFR(date);
   pdf.text(`${capitalDay} — ${truckCount} camion${truckCount > 1 ? 's' : ''}`, margin + 3, ctx.y + 4.2);
   ctx.y += 7.5;
 }
@@ -505,12 +496,6 @@ function drawDayTrucks3Columns(
   ctx.y += 2;
 }
 
-function getNomChantier(projectInfo: ProjectInfo): string {
-  return projectInfo.siteName
-    ? projectInfo.siteName.trim().toUpperCase().replace(/\s+/g, '_').replace(/[^A-Z0-9_]/g, '')
-    : 'CHANTIER';
-}
-
 function renderWeekBlock(
   ctx: PdfContext,
   weekTrucks: TruckData[],
@@ -536,8 +521,7 @@ function renderWeekBlock(
   Array.from(grouped.entries()).forEach(([date, dayTrucks]) => {
     const colGap = 4;
     const colW = (ctx.usableWidth - 2 * colGap) / 3;
-    const dayLabel = format(parseISO(date), 'EEEE dd MMMM yyyy', { locale: fr });
-    const capitalDay = dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1);
+    const capitalDay = formatDateLongFR(date);
     const firstLine = dayTrucks.slice(0, 3);
     const firstRowHeight = Math.max(...firstLine.map(t => {
       const els = getTruckElements(t.id);
@@ -614,10 +598,10 @@ export async function exportWeekPdf(data: WeekExportData) {
     data.totalByType,
   );
 
-  const nomChantier = getNomChantier(projectInfo);
-  const suffix = data.factorySuffix || '';
-  const teamSuffix = data.teamLabel ? `_${normalizeTeamForFilename(data.teamLabel)}` : '';
-  pdf.save(`planning_${nomChantier}_S${String(weekNumber).padStart(2, '0')}_${year}${suffix}${teamSuffix}.pdf`);
+  pdf.save(buildFileName({
+    type: 'planning', chantier: chantierFileLabel(projectInfo), weeks: [{ weekNumber, year }],
+    suffixes: [data.factorySuffix], equipe: data.teamLabel, extension: 'pdf',
+  }));
 }
 
 export async function exportAllWeeksPdf(
@@ -656,7 +640,7 @@ export async function exportAllWeeksPdf(
   sortedWeeks.forEach((w) => {
     const weekTrucks = allTrucks
       .filter(t => {
-        const d = parseISO(t.date);
+        const d = parseLocalDate(t.date);
         return getISOWeekAndYear(d).week === w.weekNumber && getISOWeekAndYear(d).year === w.year;
       })
       .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
@@ -665,7 +649,7 @@ export async function exportAllWeeksPdf(
 
     const cumulativeWeight = allTrucksCumulative
       .filter(t => {
-        const d = parseISO(t.date);
+        const d = parseLocalDate(t.date);
         const wn = getISOWeekAndYear(d).week;
         const y = getISOWeekAndYear(d).year;
         return (y < w.year) || (y === w.year && wn <= w.weekNumber);
@@ -676,7 +660,7 @@ export async function exportAllWeeksPdf(
     const cumByType: Record<string, number> = {};
     allTrucksCumulative
       .filter(t => {
-        const d = parseISO(t.date);
+        const d = parseLocalDate(t.date);
         const wn = getISOWeekAndYear(d).week;
         const y = getISOWeekAndYear(d).year;
         return (y < w.year) || (y === w.year && wn <= w.weekNumber);
@@ -722,25 +706,12 @@ export async function exportAllWeeksPdf(
     }
   });
 
-  const nomChantier = getNomChantier(projectInfo);
-  const lastYear = sortedWeeks[sortedWeeks.length - 1]?.year || new Date().getFullYear();
   if (asBlob) return pdf.output('blob');
 
-
-  const teamSuffix = teamLabel ? `_${normalizeTeamForFilename(teamLabel)}` : '';
-  let filename: string;
-  if (sortedWeeks.length === 1) {
-    filename = `planning_${nomChantier}_S${String(sortedWeeks[0].weekNumber).padStart(2, '0')}_${lastYear}${filenameSuffix}${teamSuffix}.pdf`;
-  } else {
-    // Check if this is all available weeks (heuristic: compare count)
-    const firstW = sortedWeeks[0].weekNumber;
-    const lastW = sortedWeeks[sortedWeeks.length - 1].weekNumber;
-    if (firstW === lastW) {
-      filename = `planning_${nomChantier}_S${String(firstW).padStart(2, '0')}_${lastYear}${filenameSuffix}${teamSuffix}.pdf`;
-    } else {
-      filename = `planning_${nomChantier}_S${String(firstW).padStart(2, '0')}-S${String(lastW).padStart(2, '0')}_${lastYear}${filenameSuffix}${teamSuffix}.pdf`;
-    }
-  }
-  pdf.save(filename);
+  // Nom de fichier : même règle que l'Excel (année ISO de la première semaine exportée)
+  pdf.save(buildFileName({
+    type: 'planning', chantier: chantierFileLabel(projectInfo), weeks: sortedWeeks,
+    suffixes: [filenameSuffix], equipe: teamLabel, extension: 'pdf',
+  }));
 }
 

@@ -1,3 +1,4 @@
+import { formatDateFR } from '@/utils/dates';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -140,7 +141,7 @@ export function BackupsDialog({ open, onOpenChange }: { open: boolean; onOpenCha
                 <div className="min-w-0">
                   <div className="font-medium text-sm whitespace-nowrap">{b.name}</div>
                   <div className="text-xs text-muted-foreground whitespace-nowrap">
-                    {b.createdAt ? new Date(b.createdAt).toLocaleDateString('fr-FR') : '—'}
+                    {b.createdAt ? formatDateFR(b.createdAt) : '—'}
                     {b.totalProjects != null ? ` — ${b.totalProjects} chantiers` : ''}
                     {` — ${formatFileSize(b.size)}`}
                   </div>

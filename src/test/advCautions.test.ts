@@ -1,6 +1,7 @@
+import { excelDateSerial } from '@/utils/dates';
 import { describe, expect, it } from 'vitest';
 import { calculateAdvScore, CAUTION_STATUSES, DEMARCHE_OPTIONS, findRelanceRules, getApplicableDemarches, getDefaultAdv, getStatusColor } from '@/utils/adv';
-import { automaticExpiry, buildCautionsWorkbook, emptyTracking, excelDateSerial, isOverdue, previewCautionTransition, remapTrackingRows, VISIBLE_CAUTION_STATUSES } from '@/utils/cautionTracking';
+import { automaticExpiry, buildCautionsWorkbook, emptyTracking, isOverdue, previewCautionTransition, remapTrackingRows, VISIBLE_CAUTION_STATUSES } from '@/utils/cautionTracking';
 import { format } from 'date-fns';
 
 describe('Cautions ADV', () => {

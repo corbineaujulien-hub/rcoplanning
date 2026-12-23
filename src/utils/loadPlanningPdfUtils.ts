@@ -1,3 +1,5 @@
+import { formatDateFR } from './dates';
+import { buildFileName } from './fileNames';
 import jsPDF from 'jspdf';
 import { ISOWeek, getPoseurColor } from './loadPlanningUtils';
 
@@ -52,7 +54,7 @@ export async function exportLoadPlanningPdf(args: ExportArgs) {
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
-  doc.text(`Planning de charge — ${periodStart} → ${periodEnd}`, margin, 10);
+  doc.text(`Planning de charge — ${formatDateFR(periodStart)} → ${formatDateFR(periodEnd)}`, margin, 10);
 
   const colW = Math.max(6, Math.min(12, (pageW - margin * 2 - 80) / weeks.length));
   const labelW = 80;
@@ -169,5 +171,5 @@ export async function exportLoadPlanningPdf(args: ExportArgs) {
     doc.text('Fourniture seule', lx + 3.5, y);
   }
 
-  doc.save(`planning_charge_${periodStart}_${periodEnd}${args.productSuffix || ''}.pdf`);
+  doc.save(buildFileName({ type: 'planning_charge', periode: [periodStart, periodEnd], suffixes: [args.productSuffix], extension: 'pdf' }));
 }

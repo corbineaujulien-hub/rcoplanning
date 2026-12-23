@@ -8,7 +8,7 @@ import { getISOWeekAndYear, isoWeekMonday } from '@/utils/isoWeek';
 import { getWeekKeyForDate, computePlanningStatus, truckMatchesProductFilter } from '@/utils/loadPlanningUtils';
 import { getTruckCategoryLabel } from '@/utils/transportUtils';
 import { buildDatabaseWorkbook } from '@/utils/projectArchive';
-import { excelDateSerial } from '@/utils/cautionTracking';
+import { excelDateSerial } from '@/utils/dates';
 import { TRANSPORT_CATEGORIES, type BeamElement, type Truck } from '@/types/delivery';
 
 const fr = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;

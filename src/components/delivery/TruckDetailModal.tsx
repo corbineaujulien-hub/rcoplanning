@@ -1,5 +1,6 @@
+import { formatDateFR } from '@/utils/dates';
 import { useState } from 'react';
-import { format, parseISO } from 'date-fns';
+import { format } from 'date-fns';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
@@ -170,7 +171,7 @@ export default function TruckDetailModal({ open, onClose, truck }: TruckDetailMo
                     </div>
                   </div>
                 ) : (
-                  <p className="font-semibold">{format(parseISO(liveTruck.date), 'dd-MM-yyyy')} à {liveTruck.time}</p>
+                  <p className="font-semibold">{formatDateFR(liveTruck.date)} à {liveTruck.time}</p>
                 )}
               </div>
               <div className="bg-muted rounded-lg p-3">

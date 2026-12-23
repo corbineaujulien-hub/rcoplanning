@@ -1,3 +1,4 @@
+import { toLocalISODate } from './dates';
 // French public holidays for a given year
 function easterSunday(year: number): Date {
   const a = year % 19;
@@ -20,8 +21,7 @@ function easterSunday(year: number): Date {
 export function getFrenchHolidays(year: number): Set<string> {
   const holidays = new Set<string>();
   // Heure locale uniquement : pas de toISOString() (UTC) ni d'addition de millisecondes (changement d'heure).
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const fmt = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const fmt = toLocalISODate;
   const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
   // Fixed holidays

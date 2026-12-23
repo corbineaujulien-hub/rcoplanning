@@ -1,10 +1,12 @@
+import { parseLocalDate, writeExcelDateCell } from './dates';
 import JSZip from 'jszip';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { getDefaultAdv } from '@/utils/adv';
-import { remapTrackingRows, excelDateSerial, applyExcelDateFormat } from '@/utils/cautionTracking';
+import { remapTrackingRows } from '@/utils/cautionTracking';
+import { buildFileName, chantierFileLabel, reimportFileName } from '@/utils/fileNames';
 import { saveAs } from 'file-saver';
 import * as XLSX from 'xlsx';
-import { format, parseISO } from 'date-fns';
+import { format } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { BeamElement, ProjectInfo, Truck, Team, TRANSPORT_CATEGORIES } from '@/types/delivery';
 import { getEffectiveCategory } from '@/utils/transportUtils';
@@ -111,10 +113,6 @@ function toTruck(t: any): Truck {
   };
 }
 
-function sanitizeName(s: string): string {
-  return (s || 'chantier').replace(/[^a-zA-Z0-9À-ÿ_-]+/g, '_').replace(/^_+|_+$/g, '') || 'chantier';
-}
-
 export function buildDatabaseWorkbook(elements: BeamElement[], trucks: Truck[], teams: Team[]): XLSX.WorkBook {
   const elementTruck = new Map<string, Truck>();
   trucks.forEach(t => t.elementIds.forEach(id => elementTruck.set(id, t)));
@@ -132,7 +130,7 @@ export function buildDatabaseWorkbook(elements: BeamElement[], trucks: Truck[], 
       'Poids (t)': el.weight,
       'Usine': el.factory,
       'Numéro camion': truck ? truck.number : '',
-      'Date camion': truck?.date ? excelDateSerial(truck.date.slice(0, 10)) : '', // vraie date Excel (numéro de série)
+      'Date camion': '', // écrite ensuite comme vraie date Excel
       'Catégorie de transport': truck ? TRANSPORT_CATEGORIES[getEffectiveCategory(truck, truckEls)].label : '',
       'Transporteur': truck?.transporter?.trim() || '',
       'Moyen de manutention': truck?.handlingMeans?.[el.factory] || '',
@@ -141,7 +139,11 @@ export function buildDatabaseWorkbook(elements: BeamElement[], trucks: Truck[], 
     return row;
   });
   const ws = XLSX.utils.json_to_sheet(rows);
-  applyExcelDateFormat(ws, ['Date camion']);
+  const colDate = rows.length > 0 ? Object.keys(rows[0]).indexOf('Date camion') : -1;
+  elements.forEach((el, i) => {
+    const date = elementTruck.get(el.id)?.date;
+    if (date && colDate >= 0) writeExcelDateCell(ws, XLSX.utils.encode_cell({ r: i + 1, c: colDate }), date);
+  });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Base de données');
   return wb;
@@ -164,7 +166,7 @@ export function summarizeBundle(b: ProjectBundle): ArchiveContentSummary {
   const weekKeys = new Set<string>();
   b.trucks.forEach(t => {
     if (!t.date) return;
-    const d = parseISO(t.date);
+    const d = parseLocalDate(t.date);
     weekKeys.add(`${getISOWeekAndYear(d).year}-${String(getISOWeekAndYear(d).week).padStart(2, '0')}`);
   });
   return { weeks: weekKeys.size, trucks: b.trucks.length, elements: b.beam_elements.length, plans: b.plans.length };
@@ -190,7 +192,7 @@ export async function exportProjectArchiveZip(projectId: string): Promise<void> 
   const weekMap = new Map<string, { weekNumber: number; year: number }>();
   trucks.forEach(t => {
     if (!t.date) return;
-    const d = parseISO(t.date);
+    const d = parseLocalDate(t.date);
     const wn = getISOWeekAndYear(d).week;
     const y = getISOWeekAndYear(d).year;
     weekMap.set(`${y}-${wn}`, { weekNumber: wn, year: y });
@@ -199,35 +201,30 @@ export async function exportProjectArchiveZip(projectId: string): Promise<void> 
   const totalSiteWeight = elements.reduce((s, e) => s + e.weight, 0);
 
   const zip = new JSZip();
-  const base = sanitizeName(projectInfo.siteName || projectInfo.otpNumber || 'chantier');
+  const chantier = chantierFileLabel(projectInfo);
 
   if (weeklyTabs.length > 0) {
     const pdfBlob = await exportAllWeeksPdf(
       weeklyTabs, trucks, getTruckElements, projectInfo, totalSiteWeight, trucks,
       elements, '', undefined, teams.map(t => ({ id: t.id, name: t.name })), true,
     );
-    if (pdfBlob) zip.file(`planning_complet_${base}.pdf`, pdfBlob);
+    if (pdfBlob) zip.file(buildFileName({ type: 'planning_complet', chantier, extension: 'pdf' }), pdfBlob);
 
     const xlsxBlob = exportWeeklyExcelStyled({
       selectedWeeks: weeklyTabs, allowedTrucks: trucks, getTruckElements,
       projectInfo, teams, mode: 'all', asBlob: true,
     });
-    if (xlsxBlob) zip.file(`planning_complet_${base}.xlsx`, xlsxBlob);
+    if (xlsxBlob) zip.file(buildFileName({ type: 'planning_complet', chantier, extension: 'xlsx' }), xlsxBlob);
   }
 
-  zip.file(`base_donnees_${base}.xlsx`, buildDatabaseExcelBlob(elements, trucks, teams));
-  zip.file(reimportFileName(projectInfo.siteName || projectInfo.otpNumber), JSON.stringify(bundle, null, 2));
+  zip.file(buildFileName({ type: 'base_donnees', chantier, extension: 'xlsx' }), buildDatabaseExcelBlob(elements, trucks, teams));
+  zip.file(reimportFileName(chantier), JSON.stringify(bundle, null, 2));
 
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-  saveAs(blob, `archive_${base}_${format(new Date(), 'yyyy-MM-dd')}.zip`);
+  saveAs(blob, buildFileName({ type: 'archive', chantier, date: new Date(), extension: 'zip' }));
 }
 
-/** Normalized reimport JSON filename: Reimport_NOM_DU_CHANTIER.json */
-export function reimportFileName(name: string): string {
-  const nom = (name || 'chantier')
-    .trim().toUpperCase().replace(/\s+/g, '_').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  return `Reimport_${nom || 'CHANTIER'}.json`;
-}
+export { reimportFileName };
 
 export interface BackupIndexEntry {
   otp: string;
@@ -288,7 +285,8 @@ export async function exportGlobalBackupZip(
 
   zip.file('index.json', JSON.stringify(index, null, 2));
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-  saveAs(blob, `sauvegarde_RCO_${format(new Date(), 'dd-MM-yyyy')}.zip`);
+  // Les sauvegardes gardent une date AAAA-MM-JJ pour être triées chronologiquement.
+  saveAs(blob, buildFileName({ type: 'sauvegarde_RCO', date: new Date(), dateStyle: 'sauvegarde', extension: 'zip' }));
   return index;
 }
 

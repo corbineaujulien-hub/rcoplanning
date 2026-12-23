@@ -1,3 +1,5 @@
+import { parseLocalDate, toLocalISODate, formatDateFR, formatDayMonthFR, formatDateLongFR, formatMonthFR } from '@/utils/dates';
+import { visibleWeekDays, isNonWorkingDay as isNonWorkingDayRule, addWorkingDays as addWorkingDaysRule } from '@/utils/workingDays';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { toast } from 'sonner';
@@ -19,7 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Label } from '@/components/ui/label';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ChevronLeft, ChevronRight, ChevronDown, GripVertical, Truck as TruckIcon, Filter, X, Trash2, MessageSquare, Search, Weight, Ruler, Factory, Package, FileText, List, ArrowRightLeft, Users, MapPin, Wrench, AlertTriangle } from 'lucide-react';
-import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, addMonths, subMonths, addWeeks, subWeeks, addDays, subDays, isSameMonth, isSameDay, isToday, getDay, addHours, parse, getISOWeek } from 'date-fns';
+import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, addMonths, subMonths, addWeeks, subWeeks, addDays, subDays, isSameMonth, isSameDay, isToday, getDay, addHours, getISOWeek } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import NewTruckModal from './NewTruckModal';
 import TruckDetailModal from './TruckDetailModal';
@@ -300,15 +302,10 @@ export default function TruckCompositionTab() {
     });
   };
 
-  // Filter weekend days based on settings
-  const filterWeekendDays = (days: Date[]): Date[] => {
-    return days.filter(day => {
-      const dow = getDay(day);
-      if (dow === 0 && !showSundays) return false; // Hide Sunday unless enabled
-      if (dow === 6 && !showSaturdays) return false; // Hide Saturday unless enabled
-      return true;
-    });
-  };
+  // Affichage des week-ends et jours ouvrés : règles communes (src/utils/workingDays.ts)
+  const weekendOptions = useMemo(() => ({ showSaturdays, showSundays }), [showSaturdays, showSundays]);
+  const visibleDays = useMemo(() => visibleWeekDays(weekendOptions), [weekendOptions]);
+  const filterWeekendDays = visibleDays.filter;
 
   const calendarDays = useMemo(() => {
     if (viewMode === 'month') {
@@ -334,14 +331,8 @@ export default function TruckCompositionTab() {
   const filteredCalendarDays = useMemo(() => filterWeekendDays(calendarDays), [calendarDays, showSaturdays, showSundays]);
   const filteredWeekDays = useMemo(() => filterWeekendDays(weekDays), [weekDays, showSaturdays, showSundays]);
 
-  const dayNames = useMemo(() => {
-    const base = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'];
-    if (showSaturdays) base.push('Sam');
-    if (showSundays) base.push('Dim');
-    return base;
-  }, [showSaturdays, showSundays]);
-
-  const gridCols = 5 + (showSaturdays ? 1 : 0) + (showSundays ? 1 : 0);
+  const dayNames = visibleDays.labels;
+  const gridCols = visibleDays.count;
 
   const navigate = (dir: number) => {
     setCurrentDate(prev => {
@@ -349,7 +340,7 @@ export default function TruckCompositionTab() {
       if (viewMode === 'week') return dir > 0 ? addWeeks(prev, 1) : subWeeks(prev, 1);
       // Day view: skip Sundays always, Saturdays if disabled
       let next = dir > 0 ? addDays(prev, 1) : subDays(prev, 1);
-      while ((getDay(next) === 0 && !showSundays) || (getDay(next) === 6 && !showSaturdays)) {
+      while (!visibleDays.isVisible(next)) {
         next = dir > 0 ? addDays(next, 1) : subDays(next, 1);
       }
       return next;
@@ -490,43 +481,23 @@ export default function TruckCompositionTab() {
     (e.currentTarget as HTMLElement).classList.remove('drag-over');
   };
 
-  // Check if a day is non-working (Sunday, Saturday if hidden, French holiday)
-  const isNonWorkingDay = (date: Date): boolean => {
-    const dow = date.getDay();
-    if (dow === 0 && !showSundays) return true; // Dimanche si non affiché
-    if (dow === 6 && !showSaturdays) return true; // Samedi si non affiché
-    const dateStr = format(date, 'yyyy-MM-dd');
-    return isHoliday(dateStr);
-  };
-
-  // Add working days (skipping non-working days)
-  const addWorkingDays = (date: Date, days: number): Date => {
-    const result = new Date(date);
-    let remaining = Math.abs(days);
-    const direction = days >= 0 ? 1 : -1;
-    while (remaining > 0) {
-      result.setDate(result.getDate() + direction);
-      if (!isNonWorkingDay(result)) {
-        remaining--;
-      }
-    }
-    return result;
-  };
+  // Jour non travaillé du chantier : dimanche / samedi s'ils sont masqués, et jours fériés
+  const isNonWorkingDay = (date: Date): boolean => isNonWorkingDayRule(date, weekendOptions);
+  const addWorkingDays = (date: Date, days: number): Date => addWorkingDaysRule(date, days, weekendOptions);
 
   // Shift trucks logic
   const handleShiftConfirm = (selectedIds: Set<string>, type: 'weeks' | 'days' | 'hours', val: number) => {
     selectedIds.forEach(truckId => {
       const truck = trucks.find(t => t.id === truckId);
       if (!truck) return;
-      const [y, mo, d] = truck.date.split('-').map(Number);
-      const baseDate = new Date(y, mo - 1, d);
+      const baseDate = parseLocalDate(truck.date);
 
       if (type === 'weeks') {
         const newDate = addWorkingDays(baseDate, val * 5);
-        updateTruck(truckId, { date: format(newDate, 'yyyy-MM-dd') });
+        updateTruck(truckId, { date: toLocalISODate(newDate) });
       } else if (type === 'days') {
         const newDate = addWorkingDays(baseDate, val);
-        updateTruck(truckId, { date: format(newDate, 'yyyy-MM-dd') });
+        updateTruck(truckId, { date: toLocalISODate(newDate) });
       } else {
         const [h, m] = truck.time.split(':').map(Number);
         const dateTime = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), h, m);
@@ -536,7 +507,7 @@ export default function TruckCompositionTab() {
           finalDate.setDate(finalDate.getDate() + 1);
         }
         updateTruck(truckId, {
-          date: format(finalDate, 'yyyy-MM-dd'),
+          date: toLocalISODate(finalDate),
           time: format(shifted, 'HH:mm'),
         });
       }
@@ -941,7 +912,7 @@ export default function TruckCompositionTab() {
             <div className="flex items-center gap-2">
               <Button variant="outline" size="icon" onClick={() => navigate(-1)}><ChevronLeft className="h-4 w-4" /></Button>
               <h2 className="text-lg font-semibold capitalize min-w-[200px] text-center">
-                {viewMode === 'month' ? format(currentDate, 'MMMM yyyy', { locale: fr }) : viewMode === 'week' ? `Semaine ${String(getISOWeekAndYear(currentDate).week).padStart(2, '0')} – ${format(startOfWeek(currentDate, { weekStartsOn: 1 }), 'dd/MM', { locale: fr })} au ${format(endOfWeek(currentDate, { weekStartsOn: 1 }), 'dd/MM/yyyy', { locale: fr })}` : format(currentDate, 'EEEE dd MMMM yyyy', { locale: fr })}
+                {viewMode === 'month' ? formatMonthFR(currentDate) : viewMode === 'week' ? `Semaine ${String(getISOWeekAndYear(currentDate).week).padStart(2, '0')} – ${formatDayMonthFR(startOfWeek(currentDate, { weekStartsOn: 1 }))} au ${formatDateFR(endOfWeek(currentDate, { weekStartsOn: 1 }))}` : formatDateLongFR(currentDate)}
               </h2>
               <Button variant="outline" size="icon" onClick={() => navigate(1)}><ChevronRight className="h-4 w-4" /></Button>
             </div>
@@ -1054,7 +1025,7 @@ export default function TruckCompositionTab() {
                         S{weekNum}
                       </div>
                       {weekDaysGroup.map(day => {
-                        const dateStr = format(day, 'yyyy-MM-dd');
+                        const dateStr = toLocalISODate(day);
                         const dayTrucks = getTeamTrucksForDate(dateStr);
                         const inMonth = isSameMonth(day, currentDate);
                         const holiday = isHoliday(dateStr);
@@ -1094,7 +1065,7 @@ export default function TruckCompositionTab() {
               <div className="gap-px bg-border min-w-[700px]" style={{ display: 'grid', gridTemplateColumns: `60px repeat(${gridCols}, 1fr)` }}>
                 <div className="bg-muted p-1 text-center text-xs font-medium">Heure</div>
                 {filteredWeekDays.map(day => {
-                  const dateStr = format(day, 'yyyy-MM-dd');
+                  const dateStr = toLocalISODate(day);
                   const holiday = isHoliday(dateStr);
                   return (
                     <div key={dateStr} className={`bg-primary text-primary-foreground text-center text-xs font-medium py-2 ${isToday(day) ? 'ring-2 ring-accent ring-inset' : ''} ${holiday ? 'opacity-70' : ''}`}
@@ -1116,7 +1087,7 @@ export default function TruckCompositionTab() {
                       {String(hour).padStart(2, '0')}:00
                     </div>
                     {filteredWeekDays.map(day => {
-                      const dateStr = format(day, 'yyyy-MM-dd');
+                      const dateStr = toLocalISODate(day);
                       const holiday = isHoliday(dateStr);
                       const hourTrucks = getTeamTrucksForDate(dateStr).filter(t => {
                         const h = parseInt(t.time.split(':')[0], 10);
@@ -1148,7 +1119,7 @@ export default function TruckCompositionTab() {
           ) : (
             <div className="flex-1 overflow-auto space-y-3">
               {(() => {
-                const dateStr = format(currentDate, 'yyyy-MM-dd');
+                const dateStr = toLocalISODate(currentDate);
                 const dayTrucks = getTeamTrucksForDate(dateStr);
                 if (dayTrucks.length === 0) {
                   return (

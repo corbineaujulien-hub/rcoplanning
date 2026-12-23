@@ -1,3 +1,4 @@
+import { formatDateFR, formatDateTimeFR } from '@/utils/dates';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -437,7 +438,7 @@ export default function Home() {
                 <div className="space-y-3 text-sm">
                   <div className="rounded-md border p-3 space-y-1">
                     <div className="text-muted-foreground">
-                      Date de sauvegarde : {new Date(globalBackup.index.backup_date).toLocaleString('fr-FR')}
+                      Date de sauvegarde : {formatDateTimeFR(globalBackup.index.backup_date)}
                     </div>
                     <div className="font-semibold">Chantiers détectés : {globalBackup.index.projects.length}</div>
                     <div className="text-muted-foreground">→ {globalBackup.index.active_projects ?? globalBackup.index.projects.filter(p => !p.archived).length} chantiers actifs</div>
@@ -469,7 +470,7 @@ export default function Home() {
                         {s.elements} produits · {s.trucks} camions · {s.weeks} semaine(s) · {s.plans} plan(s)
                       </div>
                       <div className="text-muted-foreground">
-                        Exporté le {new Date(importBundle.exportedAt).toLocaleDateString('fr-FR')}
+                        Exporté le {formatDateFR(importBundle.exportedAt)}
                       </div>
                     </div>
                     <div className="space-y-1">
@@ -646,7 +647,7 @@ export default function Home() {
                             </span>
                             <span className="flex items-center gap-1 whitespace-nowrap">
                               <Calendar className="h-3 w-3" />
-                              {firstDate ? `1er camion : ${new Date(firstDate).toLocaleDateString('fr-FR')}` : 'À programmer'}
+                              {firstDate ? `1er camion : ${formatDateFR(firstDate)}` : 'À programmer'}
                             </span>
                           </div>
 

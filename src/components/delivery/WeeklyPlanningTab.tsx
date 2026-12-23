@@ -1,3 +1,5 @@
+import { parseLocalDate, formatDateFR, formatDayMonthFR, formatDateLongFR } from '@/utils/dates';
+import { FILE_SUFFIXES, fileSuffix } from '@/utils/fileNames';
 import { useState, useMemo, useCallback } from 'react';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { useDelivery } from '@/context/DeliveryContext';
@@ -8,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Truck as TruckIcon, Weight, Ruler, Factory, Package, FileSpreadsheet, Download, MessageSquare, MapPin, X, Wrench, AlertTriangle } from 'lucide-react';
-import { format, parseISO, startOfWeek, endOfWeek } from 'date-fns';
+import { format, startOfWeek, endOfWeek } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { exportWeekPdf } from '@/utils/pdfExportUtils';
 import { exportWeeklyExcelStyled } from '@/utils/weeklyExcelExport';
@@ -29,7 +31,7 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
   const weekTrucks = useMemo(() => {
     return trucks
       .filter(t => {
-        const d = parseISO(t.date);
+        const d = parseLocalDate(t.date);
         const wn = getISOWeekAndYear(d).week;
         const y = getISOWeekAndYear(d).year;
         if (wn !== weekNumber || y !== year) return false;
@@ -121,7 +123,7 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
 
   const weekStart = useMemo(() => {
     if (weekTrucks.length === 0) return null;
-    const firstDate = parseISO(weekTrucks[0].date);
+    const firstDate = parseLocalDate(weekTrucks[0].date);
     return startOfWeek(firstDate, { weekStartsOn: 1 });
   }, [weekTrucks]);
 
@@ -138,7 +140,7 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
   const cumulativeWeight = useMemo(() => {
     const allWeeksBefore = trucks
       .filter(t => {
-        const d = parseISO(t.date);
+        const d = parseLocalDate(t.date);
         const wn = getISOWeekAndYear(d).week;
         const y = getISOWeekAndYear(d).year;
         return (y < year) || (y === year && wn <= weekNumber);
@@ -151,7 +153,7 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
     const counts: Record<string, number> = {};
     trucks
       .filter(t => {
-        const d = parseISO(t.date);
+        const d = parseLocalDate(t.date);
         const wn = getISOWeekAndYear(d).week;
         const y = getISOWeekAndYear(d).year;
         return (y < year) || (y === year && wn <= weekNumber);
@@ -188,20 +190,19 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
   // Factory filter suffix for filenames
   const factorySuffix = useMemo(() => {
     if (factoryFilter.size === 0) return '';
-    if (factoryFilter.size === 1) return `_${[...factoryFilter][0].replace(/\s+/g, '_').replace(/[^A-Za-z0-9_]/g, '')}`;
-    return '_MultiUsines';
+    return fileSuffix([factoryFilter.size === 1 ? [...factoryFilter][0] : FILE_SUFFIXES.multiUsines]);
   }, [factoryFilter]);
 
   // Transporter filter suffix for filenames
   const transporterSuffix = useMemo(() => {
     if (transporterFilter.size === 0) return '';
     const realTransporters = [...transporterFilter].filter(t => t !== '__sans_transporteur__');
-    if (realTransporters.length === 1) return `_${realTransporters[0].replace(/\s+/g, '_').replace(/[^A-Za-z0-9_]/g, '')}`;
-    if (transporterFilter.size === 1 && transporterFilter.has('__sans_transporteur__')) return '_SansTransporteur';
-    return '_MultiTransporteurs';
+    if (realTransporters.length === 1) return fileSuffix([realTransporters[0]]);
+    if (transporterFilter.size === 1 && transporterFilter.has('__sans_transporteur__')) return FILE_SUFFIXES.sansTransporteur;
+    return FILE_SUFFIXES.multiTransporteurs;
   }, [transporterFilter]);
 
-  const combinedSuffix = `${factorySuffix}${transporterSuffix}`;
+  const combinedSuffix = fileSuffix([factorySuffix, transporterSuffix]);
 
   const hasMultipleTeams = teams.length > 1;
   const currentTeamName = useMemo(() => {
@@ -210,17 +211,6 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
     if (teamId === '__none__' || !teamId) return 'Sans équipe';
     return teams.find(t => t.id === teamId)?.name || '';
   }, [hasMultipleTeams, teamId, teams]);
-
-  const teamFilenameSuffix = useMemo(() => {
-    if (!currentTeamName) return '';
-    return '_' + currentTeamName
-      .trim()
-      .toUpperCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/\s+/g, '_')
-      .replace(/[^A-Z0-9_]/g, '');
-  }, [currentTeamName]);
 
   const exportExcel = () => {
     exportWeeklyExcelStyled({
@@ -259,7 +249,7 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
           <CardTitle className="flex items-center justify-between flex-wrap gap-2">
             <span>
               Semaine {weekNumber}
-              {weekStart && weekEnd && ` – du ${format(weekStart, 'dd/MM', { locale: fr })} au ${format(weekEnd, 'dd/MM/yyyy', { locale: fr })}`}
+              {weekStart && weekEnd && ` – du ${formatDayMonthFR(weekStart)} au ${formatDateFR(weekEnd)}`}
             </span>
             <div className="flex gap-2 items-center">
               {weekFactoryList.length > 0 && (
@@ -361,7 +351,7 @@ export default function WeeklyPlanningTab({ weekNumber, year, teamId }: WeeklyPl
           return (
             <div key={date} className={`rounded-lg ${bgClass} p-3 space-y-3`}>
               <div className="bg-primary text-primary-foreground rounded-md px-4 py-2 font-semibold text-sm capitalize">
-                {format(parseISO(date), 'EEEE dd MMMM yyyy', { locale: fr })} — {dayTrucks.length} camion{dayTrucks.length > 1 ? 's' : ''}
+                {formatDateLongFR(parseLocalDate(date))} — {dayTrucks.length} camion{dayTrucks.length > 1 ? 's' : ''}
               </div>
               {dayTrucks.map(truck => {
                 const els = getTruckElements(truck.id);

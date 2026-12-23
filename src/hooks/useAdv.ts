@@ -1,3 +1,4 @@
+import { toLocalISODate } from '@/utils/dates';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/context/AuthContext';
@@ -106,7 +107,7 @@ export function useAdv(projectId: string, supplyOnly: boolean, startDate: Date |
         demarche,
         source_id: sourceId,
         type: `${label} — ${rule.label}`,
-        echeance: format(ech, 'yyyy-MM-dd'),
+        echeance: toLocalISODate(ech),
         statut: 'En attente',
       });
     }

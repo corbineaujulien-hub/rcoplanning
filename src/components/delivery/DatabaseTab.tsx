@@ -1,3 +1,5 @@
+import { parseLocalDate, formatDateFR, writeExcelDateCell } from '@/utils/dates';
+import { buildFileName, chantierFileLabel } from '@/utils/fileNames';
 import { useState, useRef, useMemo } from 'react';
 import { useDelivery } from '@/context/DeliveryContext';
 import { BeamElement, Plan, PRODUCT_TYPES, TRANSPORT_CATEGORIES } from '@/types/delivery';
@@ -18,7 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { Upload, Plus, Trash2, Database, Filter, FileDown, RefreshCw, FileText, X, Loader2, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import XLSX from 'xlsx-js-style';
-import { format, parse } from 'date-fns';
+import { format } from 'date-fns';
 
 function findColumn(row: Record<string, unknown>, aliases: string[]): unknown {
   for (const alias of aliases) {
@@ -165,20 +167,12 @@ export default function DatabaseTab() {
     return map;
   }, [trucks]);
 
-  const formatTruckDate = (dateStr: string) => {
-    if (!dateStr) return '';
-    try {
-      const d = parse(dateStr, 'yyyy-MM-dd', new Date());
-      return format(d, 'dd-MM-yyyy');
-    } catch {
-      return dateStr;
-    }
-  };
+  const formatTruckDate = (dateStr: string) => formatDateFR(dateStr);
 
   const getMonthLabel = (dateStr: string) => {
     if (!dateStr) return '';
     try {
-      const d = parse(dateStr, 'yyyy-MM-dd', new Date());
+      const d = parseLocalDate(dateStr);
       const m = format(d, 'MM/yyyy');
       return m;
     } catch {
@@ -508,8 +502,8 @@ export default function DatabaseTab() {
     });
     const sortedMonths = [...months].sort().map(m => `month:${m}`);
     const sortedDates = [...dates].sort((a, b) => {
-      const [da, ma, ya] = a.split('-').map(Number);
-      const [db, mb, yb] = b.split('-').map(Number);
+      const [da, ma, ya] = a.split('/').map(Number);
+      const [db, mb, yb] = b.split('/').map(Number);
       return (ya - yb) || (ma - mb) || (da - db);
     });
     return [...vals, ...sortedMonths, ...sortedDates];
@@ -523,24 +517,6 @@ export default function DatabaseTab() {
   // Excel export
   const showTeamColumn = teams.length > 1;
   const handleExportExcel = () => {
-    // Convertit une date YYYY-MM-DD en numéro de série Excel (jours depuis le 30/12/1899)
-    const dateToExcelSerial = (dateStr: string): number | null => {
-      if (!dateStr) return null;
-      try {
-        const [year, month, day] = dateStr.split('-').map(Number);
-        if (!year || !month || !day) return null;
-        // Constructeur local (pas UTC) + midi pour éviter tout décalage DST
-        const date = new Date(year, month - 1, day);
-        date.setHours(12, 0, 0, 0);
-        const excelEpoch = new Date(1899, 11, 30);
-        excelEpoch.setHours(12, 0, 0, 0);
-        const diff = date.getTime() - excelEpoch.getTime();
-        return Math.round(diff / (1000 * 60 * 60 * 24));
-      } catch {
-        return null;
-      }
-    };
-
     // Ordre des colonnes
     const baseHeaders = [
       'N° Repère', 'Zone', 'Type de produit', 'Section',
@@ -580,7 +556,7 @@ export default function DatabaseTab() {
         el.weight,
         el.factory,
         info ? info.number : '',
-        info ? (dateToExcelSerial(info.date) ?? '') : '',
+        '', // Date camion : écrite ensuite comme vraie date Excel
         categoryLabel,
         info?.transporter?.trim() || '',
         (() => {
@@ -638,26 +614,18 @@ export default function DatabaseTab() {
       ref: XLSX.utils.encode_range({ s: { r: 1, c: 0 }, e: { r: 1, c: nCols - 1 } }),
     };
 
-    // Forcer les cellules "Date camion" comme dates natives (numéro de série + format)
-    const dateCellStyle = { numFmt: 'DD/MM/YYYY' };
-    for (let r = 0; r < dataRows.length; r++) {
-      const addr = XLSX.utils.encode_cell({ r: r + 2, c: colDate });
-      const cell = ws[addr];
-      if (cell && typeof cell.v === 'number') {
-        cell.t = 'n';
-        cell.z = 'DD/MM/YYYY';
-        cell.s = { ...(cell.s || {}), ...dateCellStyle };
-      }
-    }
+    // Cellules "Date camion" : vraies dates Excel (numéro de série + format JJ/MM/AAAA)
+    filteredElements.forEach((el, r) => {
+      const date = elementTruckMap.get(el.id)?.date;
+      if (date) writeExcelDateCell(ws, XLSX.utils.encode_cell({ r: r + 2, c: colDate }), date);
+    });
 
     // Largeurs de colonnes
     ws['!cols'] = headers.map(h => ({ wch: Math.max(10, Math.min(28, h.length + 4)) }));
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Base de données');
-    const siteName = (projectInfo.siteName || 'projet').replace(/[^a-zA-Z0-9àâäéèêëïîôùûüÿçÀÂÄÉÈÊËÏÎÔÙÛÜŸÇ_-]/g, '_');
-    const today = format(new Date(), 'dd-MM-yyyy');
-    XLSX.writeFile(wb, `base_donnees_${siteName}_${today}.xlsx`);
+    XLSX.writeFile(wb, buildFileName({ type: 'base_donnees', chantier: chantierFileLabel(projectInfo), date: new Date(), extension: 'xlsx' }));
     toast.success('Export Excel téléchargé');
   };
 

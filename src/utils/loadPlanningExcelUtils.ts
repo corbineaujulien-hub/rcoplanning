@@ -1,3 +1,4 @@
+import { buildFileName } from './fileNames';
 import * as XLSX from 'xlsx';
 import { ISOWeek } from './loadPlanningUtils';
 
@@ -79,5 +80,5 @@ export async function exportLoadPlanningExcel(args: ExportArgs) {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(buildLoadSheet(loadByPoseur, weeks)), 'Charge Poseur');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(buildLoadSheet(loadByUsine, weeks, true)), 'Charge Usine');
 
-  XLSX.writeFile(wb, `planning_charge_${periodStart}_${periodEnd}${args.productSuffix || ''}.xlsx`);
+  XLSX.writeFile(wb, buildFileName({ type: 'planning_charge', periode: [periodStart, periodEnd], suffixes: [args.productSuffix], extension: 'xlsx' }));
 }

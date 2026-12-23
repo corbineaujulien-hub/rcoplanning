@@ -1,3 +1,4 @@
+import { formatDateFR, formatDayMonthFR, formatMonthFR } from '@/utils/dates';
 import { useMemo } from 'react';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -50,13 +51,12 @@ export function buildSlidingStripMonths(
   for (let i = 0; i < totalMonths; i++) {
     const m = new Date(startMonth.getFullYear(), startMonth.getMonth() + i, 1);
     months.push({
-      label: m.toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' })
+      label: formatMonthFR(m, { short: true })
         .replace(/^./, c => c.toUpperCase()).replace('.', ''),
       weeks: [],
     });
   }
-  const fmtDay = (d: Date) =>
-    `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const fmtDay = formatDayMonthFR;
 
   const cur = startOfISOWeek(startMonth);
   while (cur.getTime() <= endMonth.getTime()) {
@@ -82,7 +82,7 @@ export function buildSlidingStripMonths(
         key: `${info.year}-${info.week}`,
         start: new Date(cur),
         end: new Date(wEnd),
-        dateRange: `du ${fmtDay(cur)} au ${fmtDay(wEnd)}/${wEnd.getFullYear()}`,
+        dateRange: `du ${fmtDay(cur)} au ${formatDateFR(wEnd)}`,
       });
     }
     cur.setDate(cur.getDate() + 7);

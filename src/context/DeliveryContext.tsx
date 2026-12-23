@@ -1,3 +1,4 @@
+import { parseLocalDate, today as getToday } from '@/utils/dates';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { ProjectInfo, BeamElement, Truck, Plan, Team, DEFAULT_PROJECT_INFO, ForecastWeek, ForecastedTransport } from '@/types/delivery';
 import { supabase } from '@/integrations/supabase/client';
@@ -587,21 +588,13 @@ export function DeliveryProvider({ children, projectId, token }: DeliveryProvide
 
   // Compute initial date: if earliest truck date > today, use it; otherwise today
   const initialDate = useMemo(() => {
-    const parseDateLocal = (dateStr: string) => {
-      const [year, month, day] = dateStr.slice(0, 10).split('-').map(Number);
-      const date = new Date(year, month - 1, day);
-      date.setHours(0, 0, 0, 0);
-      return date;
-    };
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = getToday();
 
     const trucksWithDate = trucks.filter(t => typeof t.date === 'string' && t.date.trim() !== '');
     if (trucksWithDate.length === 0) return new Date(today);
 
     const firstTruckDate = trucksWithDate
-      .map(t => parseDateLocal(t.date))
+      .map(t => parseLocalDate(t.date))
       .reduce((min, date) => (date.getTime() < min.getTime() ? date : min));
 
     return firstTruckDate.getTime() > today.getTime() ? firstTruckDate : new Date(today);

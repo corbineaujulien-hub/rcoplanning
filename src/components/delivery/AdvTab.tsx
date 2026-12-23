@@ -1,11 +1,12 @@
+import { parseLocalDate, formatDateTimeFR } from '@/utils/dates';
 import { useMemo, useState } from 'react';
 import { useDelivery } from '@/context/DeliveryContext';
 import { useAdv } from '@/hooks/useAdv';
-import { parseISO } from 'date-fns';
+
 import {
   DEMARCHE_LABELS, DEMARCHE_OPTIONS, CAUTION_STATUSES,
   calculateAdvScore, getScoreHexColor, getStatusDotClass,
-  formatDateTimeFR, AdvDemarcheKey,
+  AdvDemarcheKey,
 } from '@/utils/adv';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -23,7 +24,7 @@ export default function AdvTab() {
   const startDate = useMemo(() => {
     if (trucks.length === 0) return null;
     const dates = trucks.map(t => t.date).filter(Boolean).sort();
-    return dates[0] ? parseISO(dates[0]) : null;
+    return dates[0] ? parseLocalDate(dates[0]) : null;
   }, [trucks]);
 
   const supplyOnly = !!projectInfo.supplyOnly;

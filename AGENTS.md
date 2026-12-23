@@ -6,4 +6,8 @@
 - ADV caution tracking uses a unique project/caution key; imports remap custom caution keys after recreating caution IDs.
 - Caution focus uses shared date/export helpers and paginated reads, keeping Excel dates and date calculations consistent.
 - Caution mutations return authoritative tracking after triggers; focus overlays pending changes, restores undo snapshots, and ADV views subscribe to same-tab notifications alongside Realtime to avoid stale displays.
-- Historical caution recovery runs as an idempotent data script, matching exact project-scoped labels and rejecting duplicate custom names, to avoid assigning unrelated history dates.- ISO week/year, week Mondays and the current week come only from src/utils/isoWeek.ts (ISO year, local time), never format(…,'II') with getFullYear(), so year-end weeks stay consistent across screens and exports.
+- Historical caution recovery runs as an idempotent data script, matching exact project-scoped labels and rejecting duplicate custom names, to avoid assigning unrelated history dates.
+- ISO week/year, week Mondays and the current week come only from src/utils/isoWeek.ts (ISO year, local time), never format(…,'II') with getFullYear(), so year-end weeks stay consistent across screens and exports.
+- Day dates (YYYY-MM-DD) are read, written, formatted and exported to Excel only through src/utils/dates.ts (ESLint bans new Date('…'), toISOString() day slicing and date-fns parseISO/parse elsewhere), so no UTC shift can reappear.
+- Working days, weekend masking and calendar day headers come only from src/utils/workingDays.ts; the ADV dashboard deliberately uses its default (standard working days, ignoring per-project Saturday/Sunday options).
+- Export file names are built only with src/utils/fileNames.ts (cleanFileName, buildFileName); the weekly-backup edge function keeps an identical copy of the cleaning rule because it cannot import from src.

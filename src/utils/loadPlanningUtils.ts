@@ -1,3 +1,4 @@
+import { parseLocalDate } from './dates';
 import { TransportCategory, TRANSPORT_CATEGORIES, getForecastType } from '@/types/delivery';
 import { calculatePlanningProgress } from './progressUtils';
 import { getISOWeekAndYear } from './isoWeek';
@@ -9,11 +10,6 @@ export interface ISOWeek {
   start: Date; // Monday
   end: Date;   // Sunday
   label: string; // "S18"
-}
-
-function parseLocalDate(s: string): Date {
-  const [y, m, d] = s.slice(0, 10).split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1);
 }
 
 function startOfISOWeek(date: Date): Date {
@@ -109,7 +105,6 @@ export interface CellData {
   hasReal: boolean;
 }
 
-export const PARSE_LOCAL = parseLocalDate;
 /** Un camion correspond au filtre produit si au moins un de ses produits est d'un type sélectionné (filtre vide = tout). */
 export function truckMatchesProductFilter(
   productTypes: (string | null | undefined)[],

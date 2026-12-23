@@ -1,3 +1,5 @@
+import { toLocalISODate, formatMonthFR } from '@/utils/dates';
+import { visibleWeekDays } from '@/utils/workingDays';
 import { useState, useMemo } from 'react';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { useDelivery } from '@/context/DeliveryContext';
@@ -22,14 +24,8 @@ export default function GeneralPlanningTab() {
   const showSaturdays = projectInfo.showSaturdays || false;
   const showSundays = projectInfo.showSundays || false;
 
-  const filterWeekendDays = (days: Date[]): Date[] => {
-    return days.filter(day => {
-      const dow = getDay(day);
-      if (dow === 0 && !showSundays) return false;
-      if (dow === 6 && !showSaturdays) return false;
-      return true;
-    });
-  };
+  const visibleDays = useMemo(() => visibleWeekDays({ showSaturdays, showSundays }), [showSaturdays, showSundays]);
+  const filterWeekendDays = visibleDays.filter;
 
   const calendarDays = useMemo(() => {
     if (viewMode === 'month') {
@@ -74,14 +70,8 @@ export default function GeneralPlanningTab() {
     window.print();
   };
 
-  const dayNames = useMemo(() => {
-    const base = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'];
-    if (showSaturdays) base.push('Sam');
-    if (showSundays) base.push('Dim');
-    return base;
-  }, [showSaturdays, showSundays]);
-
-  const gridCols = 5 + (showSaturdays ? 1 : 0) + (showSundays ? 1 : 0);
+  const dayNames = visibleDays.labels;
+  const gridCols = visibleDays.count;
 
   return (
     <div className="space-y-4">
@@ -89,7 +79,7 @@ export default function GeneralPlanningTab() {
         <div className="flex items-center gap-2">
           <Button variant="outline" size="icon" onClick={() => navigate(-1)}><ChevronLeft className="h-4 w-4" /></Button>
           <h2 className="text-lg font-semibold capitalize min-w-[200px] text-center">
-            {viewMode === 'month' ? format(currentDate, 'MMMM yyyy', { locale: fr }) : `Semaine ${String(getISOWeekAndYear(currentDate).week).padStart(2, '0')}`}
+            {viewMode === 'month' ? formatMonthFR(currentDate) : `Semaine ${String(getISOWeekAndYear(currentDate).week).padStart(2, '0')}`}
           </h2>
           <Button variant="outline" size="icon" onClick={() => navigate(1)}><ChevronRight className="h-4 w-4" /></Button>
         </div>
@@ -110,7 +100,7 @@ export default function GeneralPlanningTab() {
           <div key={d} className="bg-primary text-primary-foreground text-center text-xs font-medium py-2">{d}</div>
         ))}
         {calendarDays.map(day => {
-          const dateStr = format(day, 'yyyy-MM-dd');
+          const dateStr = toLocalISODate(day);
           const dayTrucks = getTrucksForDate(dateStr);
           const inMonth = viewMode === 'month' ? isSameMonth(day, currentDate) : true;
           return (

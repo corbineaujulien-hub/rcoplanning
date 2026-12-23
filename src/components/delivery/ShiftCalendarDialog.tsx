@@ -1,3 +1,5 @@
+import { parseLocalDate, toLocalISODate, formatDateFR, formatDayMonthFR, formatMonthFR } from '@/utils/dates';
+import { visibleWeekDays, isNonWorkingDay as isNonWorkingDayRule } from '@/utils/workingDays';
 import React, { useState, useMemo, useCallback } from 'react';
 import { Truck } from '@/types/delivery';
 import { getTransportCategory, getCategoryColorClass, getProductCountsByType, getTruckFactories, getEffectiveCategory } from '@/utils/transportUtils';
@@ -47,8 +49,7 @@ export default function ShiftCalendarDialog({
       setShiftType('days');
       // Start calendar at earliest truck date or today
       const truckDates = trucks.filter(t => t.date).map(t => {
-        const [y, m, d] = t.date.split('-').map(Number);
-        return new Date(y, m - 1, d);
+        return parseLocalDate(t.date);
       });
       if (truckDates.length > 0) {
         setShiftCalDate(new Date(Math.min(...truckDates.map(d => d.getTime()))));
@@ -59,12 +60,10 @@ export default function ShiftCalendarDialog({
     onOpenChange(open);
   };
 
-  const isNonWorkingDay = useCallback((date: Date): boolean => {
-    const dow = date.getDay();
-    if (dow === 0 && !showSundays) return true;
-    if (dow === 6 && !showSaturdays) return true;
-    return isHoliday(format(date, 'yyyy-MM-dd'));
-  }, [showSaturdays, showSundays]);
+  // Affichage des week-ends et jours ouvrés : règles communes (src/utils/workingDays.ts)
+  const weekendOptions = useMemo(() => ({ showSaturdays, showSundays }), [showSaturdays, showSundays]);
+  const visibleDays = useMemo(() => visibleWeekDays(weekendOptions), [weekendOptions]);
+  const isNonWorkingDay = useCallback((date: Date): boolean => isNonWorkingDayRule(date, weekendOptions), [weekendOptions]);
 
   // Build a map of date -> trucks
   const trucksByDate = useMemo(() => {
@@ -79,22 +78,9 @@ export default function ShiftCalendarDialog({
     return map;
   }, [trucks]);
 
-  const gridCols = 5 + (showSaturdays ? 1 : 0) + (showSundays ? 1 : 0);
-  const dayNames = (() => {
-    const base = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'];
-    if (showSaturdays) base.push('Sam');
-    if (showSundays) base.push('Dim');
-    return base;
-  })();
-
-  const filterWeekendDays = useCallback((days: Date[]): Date[] => {
-    return days.filter(day => {
-      const dow = getDay(day);
-      if (dow === 0 && !showSundays) return false;
-      if (dow === 6 && !showSaturdays) return false;
-      return true;
-    });
-  }, [showSaturdays, showSundays]);
+  const gridCols = visibleDays.count;
+  const dayNames = visibleDays.labels;
+  const filterWeekendDays = visibleDays.filter;
 
   // Calendar days
   const calendarDays = useMemo(() => {
@@ -246,7 +232,7 @@ export default function ShiftCalendarDialog({
                 <div key={wi} className="grid gap-px" style={{ gridTemplateColumns: `2rem repeat(${gridCols}, 1fr)` }}>
                   <div className="text-[9px] text-muted-foreground flex items-start justify-center pt-1">S{weekNum}</div>
                   {week.map(day => {
-                    const dateStr = format(day, 'yyyy-MM-dd');
+                    const dateStr = toLocalISODate(day);
                     const dayTrucks = trucksByDate[dateStr] || [];
                     const isCurrentMonth = isSameMonth(day, shiftCalDate);
                     const holiday = isHoliday(dateStr);
@@ -298,7 +284,7 @@ export default function ShiftCalendarDialog({
       <ScrollArea className="h-[40vh]" style={{ overflowX: 'auto' }}>
         <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${calendarDays.length}, minmax(120px, 1fr))` }}>
           {calendarDays.map(day => {
-            const dateStr = format(day, 'yyyy-MM-dd');
+            const dateStr = toLocalISODate(day);
             const dayTrucks = trucksByDate[dateStr] || [];
             const holiday = isHoliday(dateStr);
             const nonWorking = isNonWorkingDay(day);
@@ -316,7 +302,7 @@ export default function ShiftCalendarDialog({
                   } hover:bg-muted/50`}
                 >
                   <div>{format(day, 'EEE', { locale: fr })}</div>
-                  <div>{format(day, 'dd/MM')}</div>
+                  <div>{formatDayMonthFR(day)}</div>
                 </button>
                 <div className={`flex-1 space-y-1 p-1 rounded-b border border-t-0 min-h-[8rem] ${
                   nonWorking ? 'bg-muted/30' : 'bg-card'
@@ -332,8 +318,8 @@ export default function ShiftCalendarDialog({
   };
 
   const headerLabel = shiftViewMode === 'month'
-    ? format(shiftCalDate, 'MMMM yyyy', { locale: fr })
-    : `Semaine ${getISOWeek(shiftCalDate)} — ${format(startOfWeek(shiftCalDate, { weekStartsOn: 1 }), 'dd/MM', { locale: fr })} au ${format(endOfWeek(shiftCalDate, { weekStartsOn: 1 }), 'dd/MM/yyyy', { locale: fr })}`;
+    ? formatMonthFR(shiftCalDate)
+    : `Semaine ${getISOWeek(shiftCalDate)} — ${formatDayMonthFR(startOfWeek(shiftCalDate, { weekStartsOn: 1 }))} au ${formatDateFR(endOfWeek(shiftCalDate, { weekStartsOn: 1 }))}`;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>

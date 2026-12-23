@@ -1,3 +1,4 @@
+import { buildFileName } from '@/utils/fileNames';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
@@ -181,7 +182,7 @@ export default function AdvCautions() {
         <Button variant={active ? 'default' : 'outline'} size="sm" onClick={() => { setSearch(''); setCommentSearch(''); setSelectedProjects([]); setSelectedCautions([]); setSelectedStatuses([]); setOverdue(false); }}>Réinitialiser</Button>
         <label className={`flex items-center gap-2 text-sm ${overdue ? 'text-destructive font-semibold' : ''}`}><Checkbox checked={overdue} onCheckedChange={v => setOverdue(v === true)} />Échéance dépassée</label>
       </div>
-      <div className="flex items-center justify-between"><span className="font-semibold">{filtered.length} caution{filtered.length > 1 ? 's' : ''}</span><Button size="sm" variant="outline" disabled={loading || failed} onClick={() => XLSX.writeFile(buildCautionsWorkbook(filtered), `suivi_cautions_${format(new Date(), 'dd-MM-yyyy')}.xlsx`)}><FileSpreadsheet className="h-4 w-4 mr-2" />Exporter Excel</Button></div>
+      <div className="flex items-center justify-between"><span className="font-semibold">{filtered.length} caution{filtered.length > 1 ? 's' : ''}</span><Button size="sm" variant="outline" disabled={loading || failed} onClick={() => XLSX.writeFile(buildCautionsWorkbook(filtered), buildFileName({ type: 'suivi_cautions', date: new Date(), extension: 'xlsx' }))}><FileSpreadsheet className="h-4 w-4 mr-2" />Exporter Excel</Button></div>
       {loading ? <Skeleton className="h-64 w-full" /> : failed ? <Button variant="outline" onClick={load}>Réessayer</Button> : <div className="overflow-auto max-h-[75vh]"><table className="w-full text-sm">
         <thead className="sticky top-0 z-10 bg-secondary text-secondary-foreground"><tr>{heading('chantier', 'Chantier')}{heading('caution', 'Caution')}{heading('statut', 'Statut')}{(Object.keys(dateLabels) as DateField[]).map(f => heading(f, dateLabels[f]))}{heading('commentaire', 'Commentaire')}</tr></thead>
         <tbody>{filtered.map(r => <tr key={r.key} className="border-b hover:bg-muted/50">

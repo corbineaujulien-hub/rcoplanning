@@ -1,4 +1,5 @@
-import { addDays, subMonths, parseISO, format } from 'date-fns';
+import { toLocalISODate } from './dates';
+import { addDays, subMonths, format } from 'date-fns';
 
 export type AdvDemarcheKey =
   | 'compte_client'
@@ -187,24 +188,8 @@ export function findRelanceRules(
   return RELANCE_RULES.filter(r => r.demarche === demarche && r.status === status);
 }
 
-export function formatDateFR(iso: string): string {
-  if (!iso) return '';
-  try {
-    const d = iso.includes('T') ? new Date(iso) : parseISO(iso);
-    return format(d, 'dd/MM/yyyy');
-  } catch { return iso; }
-}
-
-export function formatDateTimeFR(iso: string): string {
-  if (!iso) return '';
-  try {
-    const d = new Date(iso);
-    return format(d, 'dd/MM/yyyy HH:mm');
-  } catch { return iso; }
-}
-
 export function isRelanceEchue(echeance: string, today = new Date()): boolean {
-  return echeance <= format(today, 'yyyy-MM-dd');
+  return echeance <= toLocalISODate(today);
 }
 
 export function effectiveRelanceStatus(r: Pick<AdvRelance, 'statut' | 'echeance'>): 'En attente' | 'Échue' | 'Traitée' {

@@ -1,3 +1,4 @@
+import { toLocalISODate } from './dates';
 import { format } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { AdvDemarcheKey, findRelanceRules } from '@/utils/adv';
@@ -68,7 +69,7 @@ export async function updateCautionStatus(change: CautionStatusChange): Promise<
       demarche,
       source_id: sourceId,
       type: `${label} — ${rule.label}`,
-      echeance: format(ech, 'yyyy-MM-dd'),
+      echeance: toLocalISODate(ech),
       statut: 'En attente',
     });
   }

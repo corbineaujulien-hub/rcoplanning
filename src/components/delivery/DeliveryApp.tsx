@@ -1,3 +1,4 @@
+import { parseLocalDate } from '@/utils/dates';
 import { useMemo, useState } from 'react';
 import { getISOWeekAndYear } from '@/utils/isoWeek';
 import { useSearchParams } from 'react-router-dom';
@@ -13,7 +14,7 @@ import TruckCompositionTab from '@/components/delivery/TruckCompositionTab';
 import WeeklyPlanningTab from '@/components/delivery/WeeklyPlanningTab';
 import AdvTab from '@/components/delivery/AdvTab';
 import { Truck as TruckIcon, ClipboardList, Database, Calendar, FileSpreadsheet, Home, BarChart3, ClipboardCheck } from 'lucide-react';
-import { format, parseISO } from 'date-fns';
+import { format } from 'date-fns';
 import { exportAllWeeksPdf } from '@/utils/pdfExportUtils';
 import ExportWeeksModal from '@/components/delivery/ExportWeeksModal';
 import { calculatePlanningProgress } from '@/utils/progressUtils';
@@ -34,7 +35,7 @@ export default function DeliveryApp() {
   const weeklyTabs = useMemo(() => {
     const weeks = new Map<string, { weekNumber: number; year: number }>();
     trucks.forEach(t => {
-      const d = parseISO(t.date);
+      const d = parseLocalDate(t.date);
       const wn = getISOWeekAndYear(d).week;
       const y = getISOWeekAndYear(d).year;
       const key = `${y}-${wn}`;
@@ -51,7 +52,7 @@ export default function DeliveryApp() {
       teams.forEach(team => {
         // Check if this team has trucks in this week
         const hasData = trucks.some(t => {
-          const d = parseISO(t.date);
+          const d = parseLocalDate(t.date);
           const wn = getISOWeekAndYear(d).week;
           const y = getISOWeekAndYear(d).year;
           return wn === w.weekNumber && y === w.year && t.teamId === team.id;
@@ -62,7 +63,7 @@ export default function DeliveryApp() {
       });
       // Also check for trucks with no team assigned
       const hasUnassigned = trucks.some(t => {
-        const d = parseISO(t.date);
+        const d = parseLocalDate(t.date);
         const wn = getISOWeekAndYear(d).week;
         const y = getISOWeekAndYear(d).year;
         return wn === w.weekNumber && y === w.year && !t.teamId;

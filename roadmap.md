@@ -22,3 +22,10 @@
 - [x] % de planification calculé sur tous les camions, quel que soit le filtre produit.
 - [x] Vraies dates Excel dans l’archive ZIP et le tableau de bord ADV.
 - [x] Tests Vitest en fuseau Europe/Paris.
+
+# Lot 2 — dates, jours ouvrés et noms de fichiers
+- [x] Module dates.ts (lecture/écriture locales, formats, dates Excel) et remplacement des copies, dont la fonction de base project_progress_summary.
+- [x] Module workingDays.ts et remplacement des copies (jours ouvrés, masquage des week-ends, en-têtes de jours).
+- [x] Module fileNames.ts et remplacement des règles de noms de fichiers, sauvegarde automatique incluse.
+- [x] Règle ESLint interdisant new Date('…') et toISOString() pour les dates de jour hors dates.ts.
+- [x] Tests Vitest (fuseau Europe/Paris) et vérification connectée.

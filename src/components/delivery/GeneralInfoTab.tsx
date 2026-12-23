@@ -1,3 +1,4 @@
+import { parseLocalDate, today as getToday } from '@/utils/dates';
 import React, { useState, useMemo } from 'react';
 import { isoWeekMonday } from '@/utils/isoWeek';
 import { useDelivery } from '@/context/DeliveryContext';
@@ -305,11 +306,11 @@ function ForecastWeeksCard({
   onToggle: (year: number, weekNumber: number) => void;
   onClear: () => void;
 }) {
-  const today = useMemo(() => { const d = new Date(); d.setHours(0,0,0,0); return d; }, []);
+  const today = useMemo(() => getToday(), []);
   const defaultStart = useMemo(() => { const d = new Date(today); return d; }, [today]);
   const defaultEnd = useMemo(() => { const d = new Date(today); d.setMonth(d.getMonth() + 11); return d; }, [today]);
-  const fromDate = useMemo(() => periodStart ? new Date(periodStart) : defaultStart, [periodStart, defaultStart]);
-  const toDate = useMemo(() => periodEnd ? new Date(periodEnd) : defaultEnd, [periodEnd, defaultEnd]);
+  const fromDate = useMemo(() => periodStart ? parseLocalDate(periodStart) : defaultStart, [periodStart, defaultStart]);
+  const toDate = useMemo(() => periodEnd ? parseLocalDate(periodEnd) : defaultEnd, [periodEnd, defaultEnd]);
 
   const inRange = (year: number, week: number) => {
     // Use a quick check: build week start using ISO and check membership

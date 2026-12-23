@@ -1,3 +1,4 @@
+import { parseLocalDate, toLocalISODate, formatDateFR, writeExcelDateCell, today as getToday } from '@/utils/dates';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -6,11 +7,11 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Home, ClipboardCheck, FileSpreadsheet, Search, AlertTriangle, ArrowUpRight, BarChart3 } from 'lucide-react';
-import { setISOWeek, setISOWeekYear, startOfISOWeek, differenceInCalendarDays, parseISO, format } from 'date-fns';
+import { setISOWeek, setISOWeekYear, startOfISOWeek, differenceInCalendarDays, format } from 'date-fns';
 import {
   AdvStatus, AdvCautionCustom, AdvRelance, AdvDemarcheKey, DEMARCHE_LABELS,
   calculateAdvScore, getScoreHexColor, getScoreColorClass,
-  effectiveRelanceStatus, isDemarcheFinal, getApplicableDemarches, formatDateFR,
+  effectiveRelanceStatus, isDemarcheFinal, getApplicableDemarches,
 } from '@/utils/adv';
 import { getDisplayCDT } from '@/utils/supplyOnly';
 import { isHoliday } from '@/utils/frenchHolidays';
@@ -21,7 +22,8 @@ import { subscribeAdvChanged } from '@/utils/advSync';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
 import { isoWeekMonday } from '@/utils/isoWeek';
-import { excelDateSerial, applyExcelDateFormat } from '@/utils/cautionTracking';
+import { buildFileName } from '@/utils/fileNames';
+import { countWorkingDays, firstWorkingDayFrom } from '@/utils/workingDays';
 
 const sb = supabase as any;
 
@@ -58,39 +60,16 @@ interface AccessLink { project_id: string; token: string }
 
 type Badge = 'Critique' | 'Important' | 'À compléter' | 'Conforme';
 
-function isNonWorkingDay(date: Date): boolean {
-  const day = date.getDay();
-  if (day === 0 || day === 6) return true;
-  const s = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  return isHoliday(s);
-}
-
-function getFirstWorkingDay(monday: Date): Date {
-  const d = new Date(monday);
-  while (isNonWorkingDay(d)) d.setDate(d.getDate() + 1);
-  return d;
-}
-
-function countWorkingDaysBetween(start: Date, end: Date): number {
-  const current = new Date(start); current.setHours(0, 0, 0, 0);
-  const target = new Date(end); target.setHours(0, 0, 0, 0);
-  const sign = current <= target ? 1 : -1;
-  let count = 0;
-  while (current.getTime() !== target.getTime()) {
-    current.setDate(current.getDate() + sign);
-    if (!isNonWorkingDay(current)) count += sign;
-  }
-  return count;
-}
-
+// Jours ouvrés standard (hors week-ends et jours fériés) : volontairement indépendants des options
+// samedis / dimanches des chantiers.
 function badgeOf(score: number, startDate: Date | null): Badge {
   if (score >= 99) return 'Conforme';
   if (!startDate) return 'À compléter';
-  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const today = getToday();
   const sd = new Date(startDate); sd.setHours(0, 0, 0, 0);
   // Chantier déjà démarré avec dossier incomplet → Critique
   if (sd.getTime() <= today.getTime()) return 'Critique';
-  const workingDays = countWorkingDaysBetween(today, sd);
+  const workingDays = countWorkingDays(today, sd);
   if (workingDays <= 5) return 'Critique';
   if (workingDays <= 10) return 'Important';
   return 'À compléter';
@@ -209,8 +188,7 @@ export default function AdvDashboard() {
       if (!cur || t.date < cur) truckMin.set(t.project_id, t.date);
     });
     truckMin.forEach((d, pid) => {
-      const [y, mo, da] = d.slice(0, 10).split('-').map(Number);
-      m.set(pid, new Date(y, (mo || 1) - 1, da || 1));
+      m.set(pid, parseLocalDate(d));
     });
     // fallback: forecast
     const fcMin = new Map<string, Date>();
@@ -219,7 +197,7 @@ export default function AdvDashboard() {
       const cur = fcMin.get(f.project_id);
       if (!cur || d < cur) fcMin.set(f.project_id, d);
     });
-    fcMin.forEach((d, pid) => { if (!m.has(pid)) m.set(pid, getFirstWorkingDay(d)); });
+    fcMin.forEach((d, pid) => { if (!m.has(pid)) m.set(pid, firstWorkingDayFrom(d)); });
     return m;
   }, [trucks, forecastWeeks]);
 
@@ -285,7 +263,7 @@ export default function AdvDashboard() {
     const app = getApplicableDemarches(r.adv);
     return sum + app.filter(d => !isDemarcheFinal(d.status)).length;
   }, 0);
-  const today = format(new Date(), 'yyyy-MM-dd');
+  const today = toLocalISODate(new Date());
   const relancesEchues = relances.filter(r => r.statut !== 'Traitée' && r.echeance <= today).length;
 
   const relancesEnCours = useMemo(() => {
@@ -319,6 +297,7 @@ export default function AdvDashboard() {
 
   const exportExcel = () => {
     const maxCustom = Math.max(0, ...filteredRows.map(r => r.cautions.length));
+    const dateCells: Record<string, (Date | string | null)[]> = { 'Date démarrage': [], 'Prochaine relance': [] };
     const data = filteredRows.map(r => {
       const p = r.project;
       const adv = r.adv;
@@ -330,7 +309,7 @@ export default function AdvDashboard() {
         'CDT/CDE': r.cdt,
         CDA: r.cda,
         Poseur: r.poseur,
-        'Date démarrage': r.startDate ? excelDateSerial(format(r.startDate, 'yyyy-MM-dd')) : '', // vraie date Excel
+        'Date démarrage': '', // écrite ensuite comme vraie date Excel
         'Score ADV': r.score + '%',
         'Compte client': adv?.compte_client || '',
         'Garantie SFAC': adv?.garantie_sfac || '',
@@ -345,17 +324,22 @@ export default function AdvDashboard() {
         base[`Caution ${i + 1}`] = c ? `${c.nom} : ${c.statut}` : '';
       }
       const nextRelance = projRelances.map(x => (x.echeance || '').slice(0, 10)).filter(Boolean).sort()[0];
-      base['Prochaine relance'] = nextRelance ? excelDateSerial(nextRelance) : ''; // vraie date Excel
+      base['Prochaine relance'] = ''; // écrite ensuite comme vraie date Excel
+      dateCells['Date démarrage'].push(r.startDate);
+      dateCells['Prochaine relance'].push(nextRelance || null);
       base['Relances à réaliser'] = projRelances.map(x => `${x.type} (${formatDateFR(x.echeance)})`).join(' | ');
       base['Commentaire'] = adv?.commentaire || '';
       return base;
     });
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(data);
-    applyExcelDateFormat(ws, ['Date démarrage', 'Prochaine relance']);
+    const headers = Object.keys(data[0] || {});
+    Object.entries(dateCells).forEach(([header, dates]) => {
+      const c = headers.indexOf(header);
+      dates.forEach((date, i) => { if (c >= 0) writeExcelDateCell(ws, XLSX.utils.encode_cell({ r: i + 1, c }), date); });
+    });
     XLSX.utils.book_append_sheet(wb, ws, 'Tableau ADV');
-    const today = format(new Date(), 'dd-MM-yyyy');
-    XLSX.writeFile(wb, `tableau_bord_ADV_${today}.xlsx`);
+    XLSX.writeFile(wb, buildFileName({ type: 'tableau_bord_ADV', date: new Date(), extension: 'xlsx' }));
   };
 
   return (
@@ -416,12 +400,12 @@ export default function AdvDashboard() {
                   {chantiersRisqueRows.map(r => {
                     let label = '—';
                     if (r.startDate) {
-                      const today = new Date(); today.setHours(0, 0, 0, 0);
+                      const today = getToday();
                       const sd = new Date(r.startDate); sd.setHours(0, 0, 0, 0);
                       if (sd.getTime() <= today.getTime()) {
-                        label = `Démarré le ${format(sd, 'dd/MM/yyyy')}`;
+                        label = `Démarré le ${formatDateFR(sd)}`;
                       } else {
-                        const days = countWorkingDaysBetween(today, sd);
+                        const days = countWorkingDays(today, sd);
                         label = `Démarrage dans ${days} jour${days > 1 ? 's' : ''} ouvré${days > 1 ? 's' : ''}`;
                       }
                     }
@@ -618,7 +602,7 @@ export default function AdvDashboard() {
                           <td className="py-1.5 pr-2">{r.cda || ''}</td>
                           <td className="py-1.5 pr-2">{r.cdt}</td>
                           <td className="py-1.5 pr-2">{r.poseur}</td>
-                          <td className="py-1.5 pr-2 tabular-nums">{r.startDate ? format(r.startDate, 'dd/MM/yyyy') : '—'}</td>
+                          <td className="py-1.5 pr-2 tabular-nums">{r.startDate ? formatDateFR(r.startDate) : '—'}</td>
                           <td className={`py-1.5 pr-2 font-medium ${getScoreColorClass(r.score)}`}>{r.score}%</td>
                           <td className="py-1.5 pr-2">
                             <div className="h-2 bg-muted rounded-full overflow-hidden">
