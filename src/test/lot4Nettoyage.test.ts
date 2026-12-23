@@ -31,10 +31,11 @@ import { linkTokensByProject } from '@/utils/accessLinks';
 import { findElementsInOtherTrucks, splitAssignableElements, findMissingElementRefs } from '@/utils/truckElements';
 import { ADV_STATUS, CAUTION_DATE_STATUSES, CAUTION_STATUSES, DEMARCHE_OPTIONS, RELANCE_STATUS, getDefaultAdv } from '@/utils/adv';
 import { previewCautionTransition, emptyTracking } from '@/utils/cautionTracking';
-import { FACTORY_COLORS, UNKNOWN_FACTORY_COLOR, getFactoryColor } from '@/utils/transportUtils';
+import { UNKNOWN_FACTORY_COLOR, getFactoryColor } from '@/utils/transportUtils';
 import { BRAND_LIGHT_BLUE, BRAND_NAVY, excelColor, rgbColor } from '@/utils/colors';
 import { NO_VALUE, NO_TEAM_LABEL } from '@/utils/constants';
 import { isUpcomingWeek } from '@/utils/projectMetrics';
+import { FACTORIES } from '@/utils/factories';
 
 beforeEach(() => { calls.length = 0; tableRows = {}; });
 
@@ -162,13 +163,31 @@ describe('Statuts ADV : application et déclencheurs de la base', () => {
   });
 });
 
+function hueDegrees(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  if (max === min) return 0;
+  const delta = max - min;
+  let hue: number;
+  if (max === r) hue = ((g - b) / delta) % 6;
+  else if (max === g) hue = (b - r) / delta + 2;
+  else hue = (r - g) / delta + 4;
+  return (hue * 60 + 360) % 360;
+}
+
+function hueDistance(a: string, b: string): number {
+  const distance = Math.abs(hueDegrees(a) - hueDegrees(b));
+  return Math.min(distance, 360 - distance);
+}
+
 describe('Couleurs', () => {
-  it('GUI, LPM et NER ont une couleur propre, différente de toutes les autres usines', () => {
-    ['GUI', 'LPM', 'NER'].forEach(code => {
-      const color = getFactoryColor(code);
-      expect(color).not.toBe(UNKNOWN_FACTORY_COLOR);
-      const others = Object.entries(FACTORY_COLORS).filter(([k]) => k !== code).map(([, c]) => c);
-      expect(others).not.toContain(color);
+  it('couleur unique : les 10 usines ont des couleurs différentes et NER une teinte éloignée des 9 autres', () => {
+    const colors = FACTORIES.map(factory => ({ code: factory.code, color: getFactoryColor(factory.code) }));
+    expect(new Set(colors.map(({ color }) => color)).size).toBe(FACTORIES.length);
+    const ner = colors.find(({ code }) => code === 'NER')!.color;
+    colors.filter(({ code }) => code !== 'NER').forEach(({ code, color }) => {
+      expect(hueDistance(ner, color), `écart de teinte NER/${code}`).toBeGreaterThanOrEqual(40);
     });
   });
   it('toutes les usines présentes en base ont une couleur', () => {

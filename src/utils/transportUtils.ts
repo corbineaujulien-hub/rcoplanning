@@ -101,7 +101,7 @@ export const FACTORY_COLORS: Record<string, string> = {
   'COU': '#059669',
   'BER': '#4f46e5',
   'VER': '#ca8a04',
-  'NER': '#be123c',
+  'NER': '#65a30d',
   'EDP': '#6d28d9',
   'VGB': '#0f766e',
   'KP1': '#c2410c',
