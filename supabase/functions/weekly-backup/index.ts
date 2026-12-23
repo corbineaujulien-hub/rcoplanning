@@ -2,6 +2,7 @@
 // et le stocke dans le bucket "sauvegardes-rco" (rétention : 10 dernières sauvegardes).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import JSZip from "https://esm.sh/jszip@3.10.1";
+import { z } from "npm:zod@3";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,6 +11,9 @@ const corsHeaders = {
 
 const BUCKET = "sauvegardes-rco";
 const KEEP = 10;
+// Même compte que BACKUP_OWNER_EMAIL dans src/utils/backups.ts et que les règles du stockage.
+const BACKUP_OWNER_EMAIL = "julien.corbineau@rector.fr";
+const ManualBodySchema = z.object({ manual: z.literal(true) }).strict();
 
 const CHILD_TABLES = [
   "teams",
@@ -199,6 +203,35 @@ try {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
+    // Le déclenchement HTTP est réservé au propriétaire ; la tâche planifiée appelle runBackup directement.
+    const authHeader = req.headers.get("Authorization") || "";
+    if (!authHeader.startsWith("Bearer ")) {
+      return new Response(JSON.stringify({ ok: false, error: "Non autorisé" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const admin = createAdminClient();
+    const { data: { user }, error: authError } = await admin.auth.getUser(authHeader.slice(7));
+    if (authError || !user) {
+      return new Response(JSON.stringify({ ok: false, error: "Non autorisé" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (user.email?.trim().toLowerCase() !== BACKUP_OWNER_EMAIL) {
+      return new Response(JSON.stringify({ ok: false, error: "Accès réservé au propriétaire des sauvegardes" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const parsed = ManualBodySchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
+      return new Response(JSON.stringify({ ok: false, error: parsed.error.flatten().fieldErrors }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const result = await runBackup();
     return new Response(
       JSON.stringify({

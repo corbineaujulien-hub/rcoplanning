@@ -30,6 +30,13 @@
 - [x] Règle ESLint interdisant new Date('…') et toISOString() pour les dates de jour hors dates.ts.
 - [x] Tests Vitest (fuseau Europe/Paris) et vérification connectée.
 
+# Sécurité — correction des accès exposés
+- [x] Supprimer la fonction extract-reperes et l’espace backups vide.
+- [x] Réserver les indicateurs d’avancement aux utilisateurs connectés et retirer les droits anonymes inutiles.
+- [x] Réserver les sauvegardes au compte propriétaire, y compris le déclenchement manuel et l’affichage du bouton.
+- [x] Réécrire les règles d’accès avec un contrôle explicite de connexion, sans changer le partage entre utilisateurs connectés.
+- [x] Tester les accès, classer les alertes restantes et vérifier l’application.
+
 # Lot 3 — règles métier
 - [x] Catégorie de transport : fonction unique, seuils lus dans TRANSPORT_CATEGORIES.
 - [x] Indicateurs du chantier : % de planification et date de démarrage communs.

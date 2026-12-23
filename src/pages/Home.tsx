@@ -32,6 +32,7 @@ import { calculateAdvScore, getScoreColorClass, AdvStatus, AdvCautionCustom, Adv
 import { fetchAllRows, fetchAllRpcRows } from '@/utils/fetchAll';
 import { fetchProjectTokens } from '@/utils/accessLinks';
 import { NO_VALUE } from '@/utils/constants';
+import { isBackupOwner } from '@/utils/backups';
 
 interface ProjectRow {
   id: string;
@@ -62,7 +63,8 @@ interface ProgressRow {
 
 export default function Home() {
   const navigate = useNavigate();
-  const { signOut } = useAuth();
+  const { signOut, user } = useAuth();
+  const canManageBackups = isBackupOwner(user?.email);
   const [creating, setCreating] = useState(false);
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [tokenByProject, setTokenByProject] = useState<Map<string, string>>(new Map());
@@ -420,14 +422,16 @@ export default function Home() {
               <Upload className="h-4 w-4 mr-2" />
               Importer un chantier
             </Button>
-            <Button variant="outline" size="lg" onClick={() => setBackupsOpen(true)}>
-              <HardDriveDownload className="h-4 w-4 mr-2" />
-              Sauvegardes
-            </Button>
+            {canManageBackups && (
+              <Button variant="outline" size="lg" onClick={() => setBackupsOpen(true)}>
+                <HardDriveDownload className="h-4 w-4 mr-2" />
+                Sauvegardes
+              </Button>
+            )}
           </CardContent>
         </Card>
 
-        <BackupsDialog open={backupsOpen} onOpenChange={setBackupsOpen} />
+        {canManageBackups && <BackupsDialog open={backupsOpen} onOpenChange={setBackupsOpen} />}
 
         <Dialog open={importOpen} onOpenChange={o => { if (importing) return; setImportOpen(o); if (!o) { setImportBundle(null); setGlobalBackup(null); setImportOtp(''); } }}>
           <DialogContent className="w-fit max-w-[95vw]">
