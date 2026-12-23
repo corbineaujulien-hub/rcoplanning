@@ -26,6 +26,7 @@ export type Database = {
           project_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           caution_key: string
           commentaire?: string
@@ -67,6 +68,7 @@ export type Database = {
           statut: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -101,6 +103,7 @@ export type Database = {
           project_id: string
           user_email: string
         }
+        ComputedFields: never
         Insert: {
           date?: string
           description: string
@@ -137,6 +140,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           demarche: string
@@ -184,6 +188,7 @@ export type Database = {
           project_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           caution_rg?: string
           commentaire?: string
@@ -235,6 +240,7 @@ export type Database = {
           weight: number | null
           zone: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           factory?: string | null
@@ -277,8 +283,9 @@ export type Database = {
           project_id: string
           snapshot_date: string
           user_email: string
-          weeks: Json
+          weeks: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -286,7 +293,7 @@ export type Database = {
           project_id: string
           snapshot_date?: string
           user_email?: string
-          weeks?: Json
+          weeks?: NonNullable<Json>
         }
         Update: {
           created_at?: string
@@ -295,7 +302,7 @@ export type Database = {
           project_id?: string
           snapshot_date?: string
           user_email?: string
-          weeks?: Json
+          weeks?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -312,15 +319,16 @@ export type Database = {
           created_at: string
           date_end: string
           date_start: string
-          forecasted_trucks: Json
+          forecasted_trucks: NonNullable<Json>
           id: string
           project_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date_end: string
           date_start: string
-          forecasted_trucks?: Json
+          forecasted_trucks?: NonNullable<Json>
           id?: string
           project_id: string
         }
@@ -328,7 +336,7 @@ export type Database = {
           created_at?: string
           date_end?: string
           date_start?: string
-          forecasted_trucks?: Json
+          forecasted_trucks?: NonNullable<Json>
           id?: string
           project_id?: string
         }
@@ -343,6 +351,7 @@ export type Database = {
           week_number: number
           year: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -372,6 +381,7 @@ export type Database = {
           project_id: string
           zones: Json | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           detected_reperes?: Json | null
@@ -411,6 +421,7 @@ export type Database = {
           role: Database["public"]["Enums"]["access_role"]
           token: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -452,7 +463,7 @@ export type Database = {
           forecast_period_end: string | null
           forecast_period_start: string | null
           forecast_team_count: number
-          forecasted_transports: Json
+          forecasted_transports: NonNullable<Json>
           id: string
           otp_number: string | null
           show_saturdays: boolean | null
@@ -463,6 +474,7 @@ export type Database = {
           supply_only: boolean
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           archived?: boolean
           business_manager?: string | null
@@ -477,7 +489,7 @@ export type Database = {
           forecast_period_end?: string | null
           forecast_period_start?: string | null
           forecast_team_count?: number
-          forecasted_transports?: Json
+          forecasted_transports?: NonNullable<Json>
           id?: string
           otp_number?: string | null
           show_saturdays?: boolean | null
@@ -502,7 +514,7 @@ export type Database = {
           forecast_period_end?: string | null
           forecast_period_start?: string | null
           forecast_team_count?: number
-          forecasted_transports?: Json
+          forecasted_transports?: NonNullable<Json>
           id?: string
           otp_number?: string | null
           show_saturdays?: boolean | null
@@ -523,6 +535,7 @@ export type Database = {
           project_id: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -563,6 +576,7 @@ export type Database = {
           time: string
           transporter: string | null
         }
+        ComputedFields: never
         Insert: {
           comment?: string | null
           created_at?: string | null
@@ -615,11 +629,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      create_project: { Args: never; Returns: Json }
+      create_project: { Args: Record<PropertyKey, never>; Returns: Json }
       delete_project: { Args: { p_token: string }; Returns: boolean }
       delete_project_by_id: { Args: { p_project_id: string }; Returns: boolean }
       project_progress_summary: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           delivered_weight: number
           first_truck_date: string
